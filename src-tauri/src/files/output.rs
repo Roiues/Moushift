@@ -1,0 +1,135 @@
+use super::super::conversion::formats::FileFormat;
+use crate::errors::AppError;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+/// Owns where converted files go and how they are named.
+///
+/// Default policy (V0.1): save next to the source file, reuse the source
+/// name with the new extension, and never silently overwrite an existing
+/// file — fall back to `name (1).ext`, `name (2).ext`, ...
+pub struct OutputManager;
+
+impl Default for OutputManager {
+    fn default() -> Self {
+        Self
+    }
+}
+
+impl OutputManager {
+    pub fn new() -> Self {
+        Self
+    }
+
+    /// Compute a unique output path for `input` converted to `output_format`.
+    pub fn resolve_output_path(
+        &self,
+        input: &Path,
+        output_format: &FileFormat,
+    ) -> Result<PathBuf, AppError> {
+        let dir = input
+            .parent()
+            .ok_or_else(|| AppError::output_dir_not_writable(input))?;
+        if !dir.is_dir() {
+            return Err(AppError::output_dir_not_writable(dir));
+        }
+
+        let stem = input
+            .file_stem()
+            .ok_or_else(|| AppError::conversion_failed("File has no base name"))?
+            .to_string_lossy()
+            .to_string();
+
+        Ok(self.first_available(dir, &format!("{}.{}", stem, output_format.ext())))
+    }
+
+    /// First candidate filename that does not exist yet.
+    fn first_available(&self, dir: &Path, filename: &str) -> PathBuf {
+        let candidate = dir.join(filename);
+        if !candidate.exists() {
+            return candidate;
+        }
+
+        let (stem, ext) = match filename.rfind('.') {
+            Some(idx) => (&filename[..idx], &filename[idx..]),
+            None => (filename, ""),
+        };
+
+        let mut n: u32 = 1;
+        loop {
+            let next = dir.join(format!("{} ({}){}", stem, n, ext));
+            if !next.exists() {
+                return next;
+            }
+            n += 1;
+        }
+    }
+
+    /// Persist bytes to `path`, surfacing friendly errors on failure.
+    pub fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), AppError> {
+        let mut file =
+            fs::File::create(path).map_err(|e| AppError::output_create_failed(path, e))?;
+        file.write_all(bytes)
+            .map_err(|e| AppError::output_create_failed(path, e))?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn does_not_overwrite_existing_target() {
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("photo.webp");
+        std::fs::write(&input, b"webp").unwrap();
+
+        let existing = dir.path().join("photo.png");
+        std::fs::write(&existing, b"keep me").unwrap();
+
+        let manager = OutputManager::new();
+        let first = manager.resolve_output_path(&input, &FileFormat::Png).unwrap();
+        assert_eq!(first.file_name().unwrap().to_string_lossy(), "photo (1).png");
+        assert!(!first.exists());
+
+        // The original must never be touched.
+        assert_eq!(std::fs::read_to_string(&existing).unwrap(), "keep me");
+    }
+
+    #[test]
+    fn increments_until_a_free_name_is_found() {
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("photo.webp");
+        std::fs::write(&input, b"webp").unwrap();
+
+        std::fs::write(dir.path().join("photo.png"), b"1").unwrap();
+        std::fs::write(dir.path().join("photo (1).png"), b"2").unwrap();
+        std::fs::write(dir.path().join("photo (2).png"), b"3").unwrap();
+
+        let manager = OutputManager::new();
+        let next = manager.resolve_output_path(&input, &FileFormat::Png).unwrap();
+        assert_eq!(next.file_name().unwrap().to_string_lossy(), "photo (3).png");
+    }
+
+    #[test]
+    fn uses_plain_name_when_target_is_free() {
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("photo.webp");
+        std::fs::write(&input, b"webp").unwrap();
+
+        let manager = OutputManager::new();
+        let next = manager.resolve_output_path(&input, &FileFormat::Jpg).unwrap();
+        assert_eq!(next.file_name().unwrap().to_string_lossy(), "photo.jpg");
+    }
+
+    #[test]
+    fn write_creates_file_with_contents() {
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("out.txt");
+        OutputManager::new().write(&target, b"hello").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"hello");
+    }
+}

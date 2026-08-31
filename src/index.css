@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+/* Class-based dark mode (toggled on <html>) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+
+  /* Semantic light tokens (overridden in .dark) */
+  --color-bg: #faf9f5;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f4f2ea;
+  --color-ink: #1c1b17;
+  --color-ink-soft: #6b675e;
+  --color-ink-faint: #9b968c;
+  --color-line: #e9e6dc;
+  --color-line-strong: #dcd8ca;
+
+  --color-accent: #f5c542;
+  --color-accent-strong: #e9b52e;
+  --color-accent-soft: #fdf3d7;
+  --color-accent-ink: #6b5000;
+
+  --color-success: #2f9e63;
+  --color-success-soft: #e9f6ef;
+  --color-danger: #d94b4b;
+  --color-danger-soft: #fdf0f0;
+}
+
+.dark {
+  --color-bg: #17161a;
+  --color-surface: #1f1e25;
+  --color-surface-muted: #23222a;
+  --color-ink: #edeae3;
+  --color-ink-soft: #a3a0b5;
+  --color-ink-faint: #6e6c7c;
+  --color-line: #2c2b33;
+  --color-line-strong: #383640;
+
+  --color-accent: #f0bd3d;
+  --color-accent-strong: #f5c542;
+  --color-accent-soft: #2b2410;
+  --color-accent-ink: #f7d77c;
+
+  --color-success: #4cc38a;
+  --color-success-soft: #14261c;
+  --color-danger: #ff6b6b;
+  --color-danger-soft: #2b1516;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg font-sans text-ink antialiased;
+  }
+
+  ::selection {
+    @apply bg-accent/60;
+  }
+}
+
+/* Indeterminate progress animation */
+@keyframes moushift-indeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(210%);
+  }
+}
