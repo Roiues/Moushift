@@ -139,10 +139,11 @@ npm run build     # type-check + frontend build
 
 - **V0.1** ✅ — Image conversion
 - **V0.2** ✅ — PDF conversion and PDF tools
-- **V0.3** — Office conversion
-- **V0.4** — Audio / Video conversion
-- **V0.5** — Archives
+- **V0.3** — Batch conversion / task workflow
+- **V0.4** — Office conversion
+- **V0.5** — Audio / Video conversion
 - **V0.6** — OCR
+- **V0.7** — Advanced PDF tools
 
 ## License
 

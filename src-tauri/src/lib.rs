@@ -24,7 +24,10 @@ pub fn run() {
             // installed builds resolve the same library without network access.
             let dll = app
                 .path()
-                .resolve("pdfium.dll", tauri::path::BaseDirectory::Resource)
+                .resolve(
+                    "resources/pdfium.dll",
+                    tauri::path::BaseDirectory::Resource,
+                )
                 .ok();
             log::info!("pdfium runtime resource path: {:?}", dll);
             pdf::runtime::set_resource_dll_path(dll);
