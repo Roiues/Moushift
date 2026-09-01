@@ -4,6 +4,9 @@ const zhCN = {
   "header.theme": "切换主题",
   "header.settings": "设置",
 
+  "nav.convert": "格式转换",
+  "nav.pdfTools": "PDF 工具",
+
   "drop.title": "把文件丢给鼠鼠",
   "drop.hint": "拖拽文件到这里，或者点击选择文件",
   "drop.supported": "图片 · PDF · Office · 音频 · 视频 · 压缩包",
@@ -13,6 +16,7 @@ const zhCN = {
   "card.source": "源格式",
   "card.size": "大小",
   "card.remove": "移除文件",
+  "card.pages": "页",
 
   "category.image": "图片",
   "category.pdf": "PDF 文档",
@@ -37,7 +41,53 @@ const zhCN = {
   "unsupported.title": "不支持的文件",
   "unsupported.body": "无法识别这个文件类型。",
 
-  "notice.singleFile": "V0.1 一次转换一个文件，批量转换即将到来。",
+  "notice.singleFile":
+    "首页一次处理一个文件，多文件任务请在 PDF 工具中操作。",
+
+  // PDF 转换选项
+  "pdf.quality": "质量",
+  "pdf.qualityStandard": "标准 (150 dpi)",
+  "pdf.qualityHigh": "高清 (300 dpi)",
+  "pdf.pageRange": "页码范围",
+  "pdf.pageRangePlaceholder": "例如 1-3,5（留空 = 全部）",
+  "pdf.pageRangeHint": "默认全部页面。示例：1 · 1-3 · 1,3,5",
+
+  // PDF 工具
+  "pdfTools.title": "PDF 工具",
+  "pdfTools.imagesToPdf": "图片 → PDF",
+  "pdfTools.merge": "合并 PDF",
+  "pdfTools.split": "拆分 PDF",
+  "pdfTools.extract": "提取页面",
+  "pdfTools.rotate": "旋转页面",
+  "pdfTools.addFiles": "添加文件",
+  "pdfTools.removeFile": "移除",
+  "pdfTools.clearAll": "清空",
+  "pdfTools.moveUp": "上移",
+  "pdfTools.moveDown": "下移",
+  "pdfTools.createPdf": "生成 PDF",
+  "pdfTools.mergePdfs": "合并 PDF",
+  "pdfTools.splitPdf": "拆分 PDF",
+  "pdfTools.extractPages": "提取页面",
+  "pdfTools.rotatePages": "旋转页面",
+  "pdfTools.choosePdf": "选择 PDF",
+  "pdfTools.splitEveryPage": "每一页",
+  "pdfTools.splitRange": "指定范围",
+  "pdfTools.rangePlaceholder": "例如 1-3",
+  "pdfTools.angle": "角度",
+  "pdfTools.angle90": "90°",
+  "pdfTools.angle180": "180°",
+  "pdfTools.angle270": "270°",
+  "pdfTools.rotateTarget": "页面",
+  "pdfTools.allPages": "全部页面",
+  "pdfTools.invalidFile": "该文件类型不符合要求。",
+  "pdfTools.needImages": "请至少添加一张图片。",
+  "pdfTools.needTwoPdfs": "请至少添加两个 PDF。",
+  "pdfTools.needPdf": "请先选择一个 PDF。",
+  "pdfTools.needRange": "请输入有效的页码范围。",
+  "pdfTools.fileCount": "个文件",
+  "pdfTools.onePagePerImage": "每张图片一页",
+  "pdfTools.mergeOrder": "按上方列表顺序合并。",
+  "pdfTools.dropHere": "拖拽文件到这里，或点击添加",
 
   "error.fileNotFound": "找不到该文件。",
   "error.notReadable": "无法读取该文件。",
@@ -49,6 +99,19 @@ const zhCN = {
   "error.conversionFailed": "转换失败，请检查文件后重试。",
   "error.io": "文件系统错误。",
   "error.internal": "发生未知错误。",
+
+  "error.invalidPdf": "该文件不是有效的 PDF。",
+  "error.pdfEncrypted": "此 PDF 受密码保护，当前版本暂不支持。",
+  "error.invalidPageRange": "页码范围无效。",
+  "error.pageOutOfRange": "有页码超出文档范围。",
+  "error.pdfRenderFailed": "PDF 页面渲染失败。",
+  "error.pdfCreateFailed": "PDF 创建失败。",
+  "error.pdfMergeFailed": "PDF 合并失败。",
+  "error.pdfSplitFailed": "PDF 拆分失败。",
+  "error.pdfExtractFailed": "页面提取失败。",
+  "error.pdfRotateFailed": "页面旋转失败。",
+  "error.pdfWriteFailed": "无法写入 PDF 文件。",
+  "error.pdfRuntimeMissing": "当前构建缺少 PDF 引擎。",
 };
 
 export default zhCN;

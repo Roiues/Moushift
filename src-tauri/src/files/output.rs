@@ -44,6 +44,15 @@ impl OutputManager {
         Ok(self.first_available(dir, &format!("{}.{}", stem, output_format.ext())))
     }
 
+    /// Compute a unique path inside `dir` for a caller-supplied filename
+    /// (used by PDF tools that produce several files, e.g. page renders).
+    pub fn resolve_unique(&self, dir: &Path, filename: &str) -> Result<PathBuf, AppError> {
+        if !dir.is_dir() {
+            return Err(AppError::output_dir_not_writable(dir));
+        }
+        Ok(self.first_available(dir, filename))
+    }
+
     /// First candidate filename that does not exist yet.
     fn first_available(&self, dir: &Path, filename: &str) -> PathBuf {
         let candidate = dir.join(filename);

@@ -101,6 +101,107 @@ impl AppError {
             Some(detail.to_string()),
         )
     }
+
+    /// The file claims to be a PDF (or matches PDF magic bytes) but cannot be
+    /// opened as one.
+    pub fn invalid_pdf(detail: impl fmt::Display) -> Self {
+        Self::new(
+            "invalidPdf",
+            "The PDF file could not be read.".to_string(),
+            Some(detail.to_string()),
+        )
+    }
+
+    pub fn pdf_encrypted(detail: impl fmt::Display) -> Self {
+        Self::new(
+            "pdfEncrypted",
+            "This PDF is password protected and isn't supported yet.".to_string(),
+            Some(detail.to_string()),
+        )
+    }
+
+    pub fn invalid_page_range(detail: impl fmt::Display) -> Self {
+        Self::new(
+            "invalidPageRange",
+            "The page range is not valid.".to_string(),
+            Some(detail.to_string()),
+        )
+    }
+
+    pub fn page_out_of_range(detail: impl fmt::Display) -> Self {
+        Self::new(
+            "pageOutOfRange",
+            "One or more pages are outside the document.".to_string(),
+            Some(detail.to_string()),
+        )
+    }
+
+    pub fn pdf_render_failed(detail: impl fmt::Display) -> Self {
+        Self::new(
+            "pdfRenderFailed",
+            "The PDF pages could not be rendered.".to_string(),
+            Some(detail.to_string()),
+        )
+    }
+
+    pub fn pdf_create_failed(detail: impl fmt::Display) -> Self {
+        Self::new(
+            "pdfCreateFailed",
+            "The PDF could not be created.".to_string(),
+            Some(detail.to_string()),
+        )
+    }
+
+    pub fn pdf_merge_failed(detail: impl fmt::Display) -> Self {
+        Self::new(
+            "pdfMergeFailed",
+            "The PDFs could not be merged.".to_string(),
+            Some(detail.to_string()),
+        )
+    }
+
+    pub fn pdf_split_failed(detail: impl fmt::Display) -> Self {
+        Self::new(
+            "pdfSplitFailed",
+            "The PDF could not be split.".to_string(),
+            Some(detail.to_string()),
+        )
+    }
+
+    pub fn pdf_extract_failed(detail: impl fmt::Display) -> Self {
+        Self::new(
+            "pdfExtractFailed",
+            "The pages could not be extracted.".to_string(),
+            Some(detail.to_string()),
+        )
+    }
+
+    pub fn pdf_rotate_failed(detail: impl fmt::Display) -> Self {
+        Self::new(
+            "pdfRotateFailed",
+            "The pages could not be rotated.".to_string(),
+            Some(detail.to_string()),
+        )
+    }
+
+    pub fn pdf_write_failed(path: &std::path::Path, detail: impl fmt::Display) -> Self {
+        Self::new(
+            "pdfWriteFailed",
+            format!("Could not write the PDF file: {}", path.display()),
+            Some(detail.to_string()),
+        )
+    }
+
+    /// The bundled PDFium runtime (pdfium.dll) could not be located or loaded.
+    /// This should not happen on a correctly bundled build; it is surfaced so
+    /// the app degrades gracefully instead of crashing.
+    pub fn pdf_runtime_missing(detail: impl fmt::Display) -> Self {
+        Self::new(
+            "pdfRuntimeMissing",
+            "The PDF engine is not available in this build.".to_string(),
+            Some(detail.to_string()),
+        )
+    }
 }
 
 impl fmt::Display for AppError {

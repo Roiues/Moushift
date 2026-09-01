@@ -4,6 +4,9 @@ const en = {
   "header.theme": "Toggle theme",
   "header.settings": "Settings",
 
+  "nav.convert": "Convert",
+  "nav.pdfTools": "PDF Tools",
+
   "drop.title": "Drop your files to the mouse",
   "drop.hint": "Drag files here, or click to choose a file",
   "drop.supported": "Images · PDF · Office · Audio · Video · Archives",
@@ -13,6 +16,7 @@ const en = {
   "card.source": "Source",
   "card.size": "Size",
   "card.remove": "Remove file",
+  "card.pages": "pages",
 
   "category.image": "Image",
   "category.pdf": "PDF",
@@ -38,7 +42,53 @@ const en = {
   "unsupported.title": "Unsupported file",
   "unsupported.body": "We couldn't recognize this file type.",
 
-  "notice.singleFile": "V0.1 converts one file at a time — batch conversion is coming soon.",
+  "notice.singleFile":
+    "Drop multiple files here for one-at-a-time conversion — multi-file jobs live in PDF Tools.",
+
+  // PDF conversion options
+  "pdf.quality": "Quality",
+  "pdf.qualityStandard": "Standard (150 dpi)",
+  "pdf.qualityHigh": "High (300 dpi)",
+  "pdf.pageRange": "Pages",
+  "pdf.pageRangePlaceholder": "e.g. 1-3,5 (empty = all)",
+  "pdf.pageRangeHint": "All pages by default. Examples: 1 · 1-3 · 1,3,5",
+
+  // PDF Tools
+  "pdfTools.title": "PDF Tools",
+  "pdfTools.imagesToPdf": "Images → PDF",
+  "pdfTools.merge": "Merge PDFs",
+  "pdfTools.split": "Split PDF",
+  "pdfTools.extract": "Extract Pages",
+  "pdfTools.rotate": "Rotate Pages",
+  "pdfTools.addFiles": "Add files",
+  "pdfTools.removeFile": "Remove",
+  "pdfTools.clearAll": "Clear all",
+  "pdfTools.moveUp": "Move up",
+  "pdfTools.moveDown": "Move down",
+  "pdfTools.createPdf": "Create PDF",
+  "pdfTools.mergePdfs": "Merge PDFs",
+  "pdfTools.splitPdf": "Split PDF",
+  "pdfTools.extractPages": "Extract pages",
+  "pdfTools.rotatePages": "Rotate pages",
+  "pdfTools.choosePdf": "Choose a PDF",
+  "pdfTools.splitEveryPage": "Every page",
+  "pdfTools.splitRange": "Page range",
+  "pdfTools.rangePlaceholder": "e.g. 1-3",
+  "pdfTools.angle": "Angle",
+  "pdfTools.angle90": "90°",
+  "pdfTools.angle180": "180°",
+  "pdfTools.angle270": "270°",
+  "pdfTools.rotateTarget": "Pages",
+  "pdfTools.allPages": "All pages",
+  "pdfTools.invalidFile": "This file doesn't match the required type.",
+  "pdfTools.needImages": "Add at least one image.",
+  "pdfTools.needTwoPdfs": "Add at least two PDFs.",
+  "pdfTools.needPdf": "Choose a PDF first.",
+  "pdfTools.needRange": "Enter a valid page range.",
+  "pdfTools.fileCount": "files",
+  "pdfTools.onePagePerImage": "One page per image",
+  "pdfTools.mergeOrder": "Files are merged in the order shown above.",
+  "pdfTools.dropHere": "Drag files here, or click to add",
 
   "error.fileNotFound": "The file could not be found.",
   "error.notReadable": "The file could not be read.",
@@ -50,6 +100,21 @@ const en = {
   "error.conversionFailed": "The conversion failed. Please check the file and try again.",
   "error.io": "A file system error occurred.",
   "error.internal": "Something went wrong.",
+
+  "error.invalidPdf": "This file isn't a valid PDF.",
+  "error.pdfEncrypted":
+    "This PDF is password protected and isn't supported yet.",
+  "error.invalidPageRange": "That page range isn't valid.",
+  "error.pageOutOfRange": "One or more pages are outside the document.",
+  "error.pdfRenderFailed": "The PDF pages could not be rendered.",
+  "error.pdfCreateFailed": "The PDF could not be created.",
+  "error.pdfMergeFailed": "The PDFs could not be merged.",
+  "error.pdfSplitFailed": "The PDF could not be split.",
+  "error.pdfExtractFailed": "The pages could not be extracted.",
+  "error.pdfRotateFailed": "The pages could not be rotated.",
+  "error.pdfWriteFailed": "Could not write the PDF file.",
+  "error.pdfRuntimeMissing":
+    "The PDF engine is not available in this build.",
 };
 
 export default en;

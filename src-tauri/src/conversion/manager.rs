@@ -60,7 +60,7 @@ mod tests {
     #[test]
     fn manager_routes_png_to_jpg_through_the_image_converter() {
         let manager = ConverterManager::new();
-        assert_eq!(manager.available_targets(&FileFormat::Png).len(), 4);
+        assert_eq!(manager.available_targets(&FileFormat::Png).len(), 5);
 
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("x.png");

@@ -4,6 +4,7 @@ use crate::conversion::result::ConversionResult;
 use crate::conversion::task::ConversionTask;
 use crate::errors::AppError;
 use crate::files::detector::FileDetector;
+use crate::pdf::PdfQuality;
 use serde::Deserialize;
 use std::sync::Arc;
 use tauri::Manager;
@@ -13,6 +14,12 @@ use tauri::Manager;
 pub struct ConvertRequest {
     pub input_path: String,
     pub output_format: FileFormat,
+    /// PDF-only: page range spec (e.g. "1-3,5"); omitted = all pages.
+    #[serde(default)]
+    pub page_range: Option<String>,
+    /// PDF-only: render quality (standard = 150 dpi, high = 300 dpi).
+    #[serde(default)]
+    pub quality: Option<PdfQuality>,
 }
 
 /// Run one conversion. The input format is re-detected on the backend rather
@@ -40,7 +47,13 @@ pub async fn convert_file(
             ))
         })?;
 
-        let task = ConversionTask::new(input_path, input_format, output_format);
+        let task = ConversionTask::with_options(
+            input_path,
+            input_format,
+            output_format,
+            request.page_range,
+            request.quality,
+        );
 
         log::info!(
             "conversion started: task={} file={} {} -> {}",

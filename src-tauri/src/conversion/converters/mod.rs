@@ -1,4 +1,5 @@
 pub mod image_converter;
+pub mod pdf_converter;
 
 use super::formats::FileFormat;
 use super::result::ConversionResult;

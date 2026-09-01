@@ -1,4 +1,6 @@
-export type FileFormat = "png" | "jpg" | "jpeg" | "webp" | "bmp";
+export type FileFormat = "png" | "jpg" | "jpeg" | "webp" | "bmp" | "pdf";
+
+export type PdfQuality = "standard" | "high";
 
 export type FileCategory =
   | "image"
@@ -17,6 +19,7 @@ export interface DetectedFile {
   format: FileFormat | null;
   category: FileCategory;
   isSupported: boolean;
+  pageCount?: number | null;
 }
 
 export interface ConversionResult {
@@ -26,6 +29,14 @@ export interface ConversionResult {
   outputFormat: FileFormat;
   sizeBytes: number;
   durationMs: number;
+  outputPaths?: string[];
+}
+
+export interface PdfToolResult {
+  outputPath: string;
+  sizeBytes: number;
+  durationMs: number;
+  outputPaths?: string[];
 }
 
 export type TaskStatus = "idle" | "converting" | "success" | "failed";

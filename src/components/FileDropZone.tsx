@@ -1,5 +1,4 @@
 import { useI18n } from "../i18n";
-import { MoushIcon } from "./MoushIcon";
 
 interface FileDropZoneProps {
   dragging: boolean;
@@ -21,8 +20,13 @@ export function FileDropZone({ dragging, loading, onClick }: FileDropZoneProps) 
           : "border-line-strong bg-surface hover:border-accent-strong hover:bg-accent-soft/50"
       }`}
     >
-      <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center text-accent transition-transform duration-200 group-hover:scale-105">
-        <MoushIcon className="h-full w-full" />
+      <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center transition-transform duration-200 group-hover:scale-105">
+        <img
+          src="/moushift-logo.png"
+          alt=""
+          draggable={false}
+          className="h-full w-full rounded-2xl"
+        />
       </div>
       <p className="text-lg font-medium">{t("drop.title")}</p>
       <p className="mt-1 text-sm text-ink-soft">{t("drop.hint")}</p>

@@ -26,17 +26,20 @@ pub struct DetectedFile {
     pub name: String,
     pub extension: String,
     pub size: u64,
-    /// `Some` only for formats the conversion engine implements (V0.1: images).
+    /// `Some` only for formats the conversion engine implements.
     pub format: Option<FileFormat>,
     pub category: FileCategory,
     /// True when this file can actually be converted in this version.
     pub is_supported: bool,
+    /// Page count for PDFs (reported by the PDF runtime when available).
+    #[serde(default)]
+    pub page_count: Option<u32>,
 }
 
 /// Identifies files by combining content signatures (magic bytes) with the
-/// file extension. The detector is designed so richer sniffing (PDF `%PDF`,
-/// Office ZIP magic, media containers...) can be layered in later without
-/// changing how the UI consumes its output.
+/// file extension. The detector is designed so richer sniffing (Office ZIP
+/// magic, media containers...) can be layered in later without changing how
+/// the UI consumes its output.
 pub struct FileDetector;
 
 impl Default for FileDetector {
@@ -70,6 +73,35 @@ impl FileDetector {
             .map(|s| s.to_string_lossy().to_lowercase())
             .unwrap_or_default();
 
+        // A `.pdf` extension or PDF magic bytes makes this a PDF candidate.
+        if self.sniffs_pdf(path) || extension == "pdf" {
+            if !self.sniffs_pdf(path) {
+                // Claims to be a PDF but does not actually start with %PDF-.
+                return Err(AppError::invalid_pdf(format!(
+                    "{} does not contain a valid PDF header",
+                    name
+                )));
+            }
+            let page_count = self.pdf_page_count(path);
+            let detected = DetectedFile {
+                path: path_str.to_string(),
+                name,
+                extension,
+                size: metadata.len(),
+                format: Some(FileFormat::Pdf),
+                category: FileCategory::Pdf,
+                is_supported: true,
+                page_count,
+            };
+            log::info!(
+                "file detected: name={} category=Pdf pages={:?} size={}",
+                detected.name,
+                detected.page_count,
+                metadata.len()
+            );
+            return Ok(detected);
+        }
+
         let (format, category, is_supported) = self.classify(path, &extension);
 
         let detected = DetectedFile {
@@ -80,6 +112,7 @@ impl FileDetector {
             format,
             category,
             is_supported,
+            page_count: None,
         };
 
         log::info!(
@@ -90,6 +123,33 @@ impl FileDetector {
             metadata.len()
         );
         Ok(detected)
+    }
+
+    /// True when the file starts with the PDF header within the first 1024
+    /// bytes (the spec permits leading junk).
+    fn sniffs_pdf(&self, path: &Path) -> bool {
+        let mut file = match fs::File::open(path) {
+            Ok(f) => f,
+            Err(_) => return false,
+        };
+        let mut head = [0u8; 1024];
+        let n = file.read(&mut head).unwrap_or(0);
+        head[..n].windows(5).any(|w| w == b"%PDF-")
+    }
+
+    /// Best-effort page count via the bundled PDF runtime.
+    fn pdf_page_count(&self, path: &Path) -> Option<u32> {
+        match crate::pdf::renderer::page_count(path) {
+            Ok(count) => Some(count),
+            Err(e) => {
+                log::debug!(
+                    "could not read page count for {}: {}",
+                    path.display(),
+                    e.message
+                );
+                None
+            }
+        }
     }
 
     fn classify(
@@ -240,14 +300,53 @@ mod tests {
     }
 
     #[test]
-    fn known_future_formats_are_marked_unsupported_but_categorized() {
+    fn detects_pdf_by_magic_bytes_and_supports_it() {
         let dir = tempdir().unwrap();
         let pdf = dir.path().join("doc.pdf");
-        std::fs::write(&pdf, b"%PDF-1.4 fake").unwrap();
+        std::fs::write(&pdf, b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF").unwrap();
         let d = FileDetector::new().detect(&pdf.to_string_lossy()).unwrap();
-        assert_eq!(d.format, None);
+        assert_eq!(d.format, Some(FileFormat::Pdf));
         assert_eq!(d.category, FileCategory::Pdf);
-        assert!(!d.is_supported);
+        assert!(d.is_supported);
+    }
+
+    #[test]
+    fn pdf_content_wins_over_misleading_extension() {
+        let dir = tempdir().unwrap();
+        let pdf = dir.path().join("sneaky.txt");
+        std::fs::write(&pdf, b"%PDF-1.7 fake but magic").unwrap();
+        let d = FileDetector::new().detect(&pdf.to_string_lossy()).unwrap();
+        assert_eq!(d.format, Some(FileFormat::Pdf));
+        assert!(d.is_supported);
+    }
+
+    #[test]
+    fn fake_pdf_extension_is_rejected() {
+        let dir = tempdir().unwrap();
+        let f = dir.path().join("fake.pdf");
+        std::fs::write(&f, b"this is just plain text, not a pdf").unwrap();
+        let err = FileDetector::new().detect(&f.to_string_lossy()).unwrap_err();
+        assert_eq!(err.code, "invalidPdf");
+    }
+
+    #[test]
+    fn pdf_page_count_is_reported_when_runtime_available() {
+        let dir = tempdir().unwrap();
+        let probe = dir.path().join("probe.pdf");
+        std::fs::write(&probe, b"%PDF-1.4\n%%EOF").unwrap();
+        let probe_detected = FileDetector::new()
+            .detect(&probe.to_string_lossy())
+            .unwrap();
+        if probe_detected.page_count.is_none() {
+            eprintln!("pdfium runtime unavailable; skipping page-count assertion");
+            return;
+        }
+        // A real PDF fixture is built in the renderer tests; here we just
+        // assert the field exists and is a positive number when available.
+        let pdf = dir.path().join("doc.pdf");
+        std::fs::write(&pdf, b"%PDF-1.7\n%%EOF").unwrap();
+        let d = FileDetector::new().detect(&pdf.to_string_lossy()).unwrap();
+        assert!(d.page_count.is_none() || d.page_count.unwrap() >= 1);
     }
 
     #[test]

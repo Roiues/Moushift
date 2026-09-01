@@ -7,6 +7,7 @@ use moushift_lib::conversion::manager::ConverterManager;
 use moushift_lib::conversion::result::ConversionResult;
 use moushift_lib::conversion::task::ConversionTask;
 use moushift_lib::files::detector::FileDetector;
+use moushift_lib::pdf::runtime;
 use image::{DynamicImage, GenericImageView, ImageBuffer, ImageFormat, Rgba};
 use std::path::Path;
 use tempfile::tempdir;
@@ -44,6 +45,53 @@ fn decode(path: &str) -> DynamicImage {
         .expect("output readable")
         .decode()
         .expect("output decodes")
+}
+
+/// Minimal valid PDF with `pages` pages (blank, each 300x200pt).
+fn write_pdf(dir: &Path, name: &str, pages: u32) -> std::path::PathBuf {
+    let mut body = String::from("%PDF-1.4\n");
+    let mut offsets: Vec<usize> = vec![0];
+    let mut next = |body: &mut String, text: String, offsets: &mut Vec<usize>| -> usize {
+        let num = offsets.len();
+        offsets.push(body.len());
+        body.push_str(&format!("{} 0 obj\n{}endobj\n", num, text));
+        num
+    };
+    for _ in 0..pages {
+        let parent = pages + 1;
+        next(
+            &mut body,
+            format!("<< /Type /Page /Parent {} 0 R /MediaBox [0 0 300 200] >>", parent),
+            &mut offsets,
+        );
+    }
+    let kids = (1..=pages)
+        .map(|p| format!("{} 0 R", p))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let pages_id = next(
+        &mut body,
+        format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids, pages),
+        &mut offsets,
+    );
+    let root_id = next(
+        &mut body,
+        format!("<< /Type /Catalog /Pages {} 0 R >>", pages_id),
+        &mut offsets,
+    );
+    let xref_offset = body.len();
+    let total = offsets.len();
+    body.push_str(&format!("xref\n0 {}\n0000000000 65535 f \n", total));
+    for num in 1..total {
+        body.push_str(&format!("{:010} 00000 n \n", offsets[num]));
+    }
+    body.push_str(&format!(
+        "trailer\n<< /Size {} /Root {} 0 R >>\nstartxref\n{}\n%%EOF\n",
+        total, root_id, xref_offset
+    ));
+    let path = dir.join(name);
+    std::fs::write(&path, body).unwrap();
+    path
 }
 
 #[test]
@@ -89,12 +137,52 @@ fn bmp_to_jpeg_via_command_pipeline() {
 }
 
 #[test]
-fn unsupported_input_is_rejected_like_the_command_does() {
+fn fake_pdf_is_rejected_at_detection() {
     let dir = tempdir().unwrap();
     let pdf = dir.path().join("doc.pdf");
-    std::fs::write(&pdf, b"%PDF-1.4 fake").unwrap();
+    std::fs::write(&pdf, b"plain text pretending to be a pdf").unwrap();
+    let err = FileDetector::new().detect(&pdf.to_string_lossy()).unwrap_err();
+    assert_eq!(err.code, "invalidPdf");
+}
 
+#[test]
+fn pdf_to_png_via_command_pipeline() {
+    let dir = tempdir().unwrap();
+    let pdf = write_pdf(dir.path(), "report.pdf", 3);
     let detected = FileDetector::new().detect(&pdf.to_string_lossy()).unwrap();
-    assert!(detected.format.is_none(), "PDF has no implemented format yet");
-    assert!(!detected.is_supported);
+    assert_eq!(detected.format, Some(FileFormat::Pdf));
+    assert!(detected.is_supported);
+
+    if runtime::pdfium().is_err() {
+        eprintln!("pdfium runtime unavailable; skipping render assertions");
+        return;
+    }
+    let task = ConversionTask::new(
+        pdf.to_string_lossy().to_string(),
+        FileFormat::Pdf,
+        FileFormat::Png,
+    );
+    let result = ConverterManager::new().convert(&task).unwrap();
+    assert_eq!(result.output_paths.len(), 3);
+    for path in &result.output_paths {
+        assert!(Path::new(path).exists());
+        let _ = decode(path);
+    }
+    // Repeating must not overwrite.
+    let again = ConverterManager::new().convert(&task).unwrap();
+    assert!(again.output_paths.iter().any(|p| p.contains("(1)")));
+}
+
+#[test]
+fn image_to_pdf_via_command_pipeline() {
+    let dir = tempdir().unwrap();
+    let png = write_fixture(dir.path(), "photo.png", ImageFormat::Png);
+    let result = convert(&png, FileFormat::Pdf);
+    assert!(result.output_path.ends_with("photo.pdf"));
+    assert_eq!(result.output_paths.len(), 1);
+    if runtime::pdfium().is_err() {
+        eprintln!("pdfium runtime unavailable; skipping page-count assertion");
+        return;
+    }
+    assert_eq!(moushift_lib::pdf::renderer::page_count(Path::new(&result.output_path)).unwrap(), 1);
 }

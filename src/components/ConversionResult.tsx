@@ -12,6 +12,8 @@ interface ConversionSuccessProps {
 
 export function ConversionSuccess({ result, onAgain }: ConversionSuccessProps) {
   const { t } = useI18n();
+  const outputs = result.outputPaths?.length ? result.outputPaths : [result.outputPath];
+  const multi = outputs.length > 1;
 
   return (
     <div className="rounded-2xl border border-line bg-surface p-5">
@@ -21,21 +23,35 @@ export function ConversionSuccess({ result, onAgain }: ConversionSuccessProps) {
         </span>
         <p className="text-sm font-medium">{t("result.success")}</p>
         <span className="ml-auto text-xs text-ink-faint">
+          {multi ? `${outputs.length} ${t("pdfTools.fileCount")} · ` : ""}
           {formatBytes(result.sizeBytes)}
         </span>
       </div>
 
-      <p
-        className="mt-3 truncate rounded-lg bg-surface-muted px-3 py-2 font-mono text-xs text-ink-soft"
-        title={result.outputPath}
-      >
-        {result.outputPath}
-      </p>
+      <div className="mt-3 space-y-1.5">
+        {outputs.slice(0, 6).map((path) => (
+          <p
+            key={path}
+            className="truncate rounded-lg bg-surface-muted px-3 py-2 font-mono text-xs text-ink-soft"
+            title={path}
+          >
+            {path}
+          </p>
+        ))}
+        {outputs.length > 6 && (
+          <p className="px-3 text-xs text-ink-faint">
+            +{outputs.length - 6} {t("pdfTools.fileCount")}
+          </p>
+        )}
+      </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button variant="secondary" onClick={() => void openPath(result.outputPath)}>
-          <ExternalIcon className="h-4 w-4" />
-          {t("result.openFile")}
+        <Button
+          variant="secondary"
+          onClick={() => void (multi ? revealItemInDir(result.outputPath) : openPath(result.outputPath))}
+        >
+          {multi ? <FolderIcon className="h-4 w-4" /> : <ExternalIcon className="h-4 w-4" />}
+          {multi ? t("result.openFolder") : t("result.openFile")}
         </Button>
         <Button variant="secondary" onClick={() => void revealItemInDir(result.outputPath)}>
           <FolderIcon className="h-4 w-4" />

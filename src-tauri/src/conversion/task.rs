@@ -1,4 +1,5 @@
 use super::formats::FileFormat;
+use crate::pdf::PdfQuality;
 use serde::{Deserialize, Serialize};
 
 /// Lifecycle of a conversion task.
@@ -26,6 +27,12 @@ pub struct ConversionTask {
     /// 0.0 ..= 1.0. V0.1 converters report coarse progress; kept for batch UI.
     pub progress: f32,
     pub error: Option<String>,
+    /// PDF-only: page range spec (e.g. "1-3,5"); empty = all pages.
+    #[serde(default)]
+    pub page_range: Option<String>,
+    /// PDF-only: render quality (150 / 300 dpi).
+    #[serde(default)]
+    pub quality: Option<PdfQuality>,
 }
 
 impl ConversionTask {
@@ -33,6 +40,16 @@ impl ConversionTask {
         input_path: String,
         input_format: FileFormat,
         output_format: FileFormat,
+    ) -> Self {
+        Self::with_options(input_path, input_format, output_format, None, None)
+    }
+
+    pub fn with_options(
+        input_path: String,
+        input_format: FileFormat,
+        output_format: FileFormat,
+        page_range: Option<String>,
+        quality: Option<PdfQuality>,
     ) -> Self {
         let input_name = std::path::Path::new(&input_path)
             .file_name()
@@ -49,6 +66,8 @@ impl ConversionTask {
             status: TaskStatus::Pending,
             progress: 0.0,
             error: None,
+            page_range,
+            quality,
         }
     }
 }

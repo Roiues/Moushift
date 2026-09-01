@@ -1,6 +1,6 @@
 [package]
 name = "moushift"
-version = "0.1.0"
+version = "0.2.0"
 description = "A fast, friendly desktop file converter for images, PDFs, documents, audio, video, and archives."
 authors = ["Moushift"]
 edition = "2021"
@@ -22,6 +22,15 @@ log = "0.4"
 env_logger = "0.11"
 uuid = { version = "1", features = ["v4"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+# PDF rendering via PDFium (Apache-2.0/BSD-3-Clause, runtime DLL loaded through
+# libloading; the DLL ships inside the app bundle, see resources/pdfium.dll).
+pdfium-render = "0.9"
+# Pure-Rust PDF manipulation for the PDF tools (merge/split/extract/rotate) and
+# for building PDFs from images. Default features (chrono/jiff/rayon/time) are
+# not needed for this app.
+lopdf = { version = "0.44", default-features = false }
+# zlib compression used when embedding raster images into generated PDFs.
+flate2 = "1"
 
 [dev-dependencies]
 tempfile = "3"

@@ -11,7 +11,7 @@ function toErrorInfo(e: unknown): AppErrorInfo {
   };
 }
 
-export function useFileSelection() {
+export function useFileSelection(enabled = true) {
   const [file, setFile] = useState<DetectedFile | null>(null);
   const [formats, setFormats] = useState<FileFormat[]>([]);
   const [errorInfo, setErrorInfo] = useState<AppErrorInfo | null>(null);
@@ -49,6 +49,7 @@ export function useFileSelection() {
   );
 
   useEffect(() => {
+    if (!enabled) return;
     let unlisten: (() => void) | undefined;
     let cancelled = false;
 
@@ -74,7 +75,7 @@ export function useFileSelection() {
       cancelled = true;
       unlisten?.();
     };
-  }, [loadPaths]);
+  }, [loadPaths, enabled]);
 
   const onPickClick = useCallback(async () => {
     try {

@@ -35,11 +35,11 @@ pub struct ImageConverter;
 impl ImageConverter {
     pub fn new() -> Box<Self> {
         let converter = Self;
-        // Guard: every implemented format must have at least one target so
+        // Guard: every implemented input format must have at least one target so
         // the UI never offers an empty picker. Fails loudly in debug builds.
-        for format in FileFormat::ALL {
+        for (format, _) in IMAGE_MATRIX {
             debug_assert!(
-                !converter.available_targets(&format).is_empty(),
+                !converter.available_targets(format).is_empty(),
                 "no target formats registered for {}",
                 format
             );
@@ -89,6 +89,7 @@ impl Converter for ImageConverter {
             output_format: task.output_format,
             size_bytes: bytes.len() as u64,
             duration_ms: started.elapsed().as_millis() as u64,
+            output_paths: Vec::new(),
         })
     }
 }
@@ -117,6 +118,11 @@ fn encode_image(image: &image::DynamicImage, output: &FileFormat) -> Result<Vec<
             image
                 .write_to(&mut buf, fmt)
                 .map_err(|e| AppError::conversion_failed(e.to_string()))?;
+        }
+        // The image converter is never asked to produce PDFs; that lives in the
+        // PDF converter. Fail loudly if the manager ever misroutes one here.
+        FileFormat::Pdf => {
+            return Err(AppError::target_unsupported("image", FileFormat::Pdf))
         }
     }
     Ok(buf.into_inner())

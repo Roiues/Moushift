@@ -25,6 +25,9 @@ export function SelectedFileCard({ file, onClear }: SelectedFileCardProps) {
           </p>
           <p className="mt-0.5 text-xs text-ink-soft">
             {file.format ? formatLabel(file.format) : file.extension.toUpperCase() || categoryLabel}
+            {file.category === "pdf" && file.pageCount != null
+              ? ` · ${file.pageCount} ${t("card.pages")}`
+              : ""}
             {" · "}
             {formatBytes(file.size)}
           </p>

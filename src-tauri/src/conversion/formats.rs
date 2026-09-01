@@ -4,7 +4,7 @@ use std::fmt;
 /// File formats Moushift understands natively.
 ///
 /// This is deliberately a closed enum for the formats the engine can
-/// actually work with. Formats that are merely *recognized* (PDF, office,
+/// actually work with. Formats that are merely *recognized* (Office,
 /// audio, video, archives) but not yet implemented live only in
 /// [`crate::files::detector::FileCategory`] until their converters land.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -15,16 +15,18 @@ pub enum FileFormat {
     Jpeg,
     Webp,
     Bmp,
+    Pdf,
 }
 
 impl FileFormat {
     /// All currently implemented formats.
-    pub const ALL: [FileFormat; 5] = [
+    pub const ALL: [FileFormat; 6] = [
         FileFormat::Png,
         FileFormat::Jpg,
         FileFormat::Jpeg,
         FileFormat::Webp,
         FileFormat::Bmp,
+        FileFormat::Pdf,
     ];
 
     /// Resolve a file extension (without the leading dot) to a format.
@@ -35,6 +37,7 @@ impl FileFormat {
             "jpeg" => Some(FileFormat::Jpeg),
             "webp" => Some(FileFormat::Webp),
             "bmp" => Some(FileFormat::Bmp),
+            "pdf" => Some(FileFormat::Pdf),
             _ => None,
         }
     }
@@ -47,6 +50,7 @@ impl FileFormat {
             FileFormat::Jpeg => "jpeg",
             FileFormat::Webp => "webp",
             FileFormat::Bmp => "bmp",
+            FileFormat::Pdf => "pdf",
         }
     }
 
@@ -58,6 +62,7 @@ impl FileFormat {
             FileFormat::Jpeg => "JPEG",
             FileFormat::Webp => "WEBP",
             FileFormat::Bmp => "BMP",
+            FileFormat::Pdf => "PDF",
         }
     }
 }

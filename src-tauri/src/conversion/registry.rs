@@ -1,4 +1,5 @@
 use super::converters::image_converter::ImageConverter;
+use super::converters::pdf_converter::PdfConverter;
 use super::converters::Converter;
 use super::formats::FileFormat;
 use std::collections::BTreeSet;
@@ -33,6 +34,7 @@ impl ConversionRegistry {
     pub fn with_defaults() -> Self {
         let mut registry = Self::empty();
         registry.register(ImageConverter::new());
+        registry.register(PdfConverter::new());
         registry
     }
 
@@ -72,10 +74,29 @@ mod tests {
         let targets = registry.available_targets(&FileFormat::Png);
         assert_eq!(
             targets,
-            vec![FileFormat::Jpg, FileFormat::Jpeg, FileFormat::Webp, FileFormat::Bmp]
+            vec![
+                FileFormat::Jpg,
+                FileFormat::Jpeg,
+                FileFormat::Webp,
+                FileFormat::Bmp,
+                FileFormat::Pdf
+            ]
         );
         assert!(registry.can_convert(&FileFormat::Png, &FileFormat::Jpg));
+        assert!(registry.can_convert(&FileFormat::Png, &FileFormat::Pdf));
         assert!(!registry.can_convert(&FileFormat::Png, &FileFormat::Png));
+    }
+
+    #[test]
+    fn pdf_can_be_converted_to_images() {
+        let registry = ConversionRegistry::with_defaults();
+        assert_eq!(
+            registry.available_targets(&FileFormat::Pdf),
+            vec![FileFormat::Png, FileFormat::Jpg]
+        );
+        assert!(registry.can_convert(&FileFormat::Pdf, &FileFormat::Png));
+        assert!(registry.can_convert(&FileFormat::Pdf, &FileFormat::Jpg));
+        assert!(!registry.can_convert(&FileFormat::Pdf, &FileFormat::Pdf));
     }
 
     #[test]
