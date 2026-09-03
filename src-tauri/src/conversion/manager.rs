@@ -1,8 +1,10 @@
 use super::formats::FileFormat;
+use super::progress::ProgressReporter;
 use super::registry::ConversionRegistry;
 use super::result::ConversionResult;
 use super::task::ConversionTask;
 use crate::errors::AppError;
+use tokio_util::sync::CancellationToken;
 
 /// Decides *which* converter handles a job and runs it.
 ///
@@ -26,6 +28,22 @@ impl ConverterManager {
     }
 
     pub fn convert(&self, task: &ConversionTask) -> Result<ConversionResult, AppError> {
+        self.convert_with_progress(
+            task,
+            &ProgressReporter::discarding(),
+            &CancellationToken::new(),
+        )
+    }
+
+    /// Convert with a progress reporter and cancellation token. Used by
+    /// the queue scheduler; the legacy `convert` is retained for callers
+    /// that don't have a reporter (e.g. direct Tauri command invocations).
+    pub fn convert_with_progress(
+        &self,
+        task: &ConversionTask,
+        progress: &ProgressReporter,
+        cancel_token: &CancellationToken,
+    ) -> Result<ConversionResult, AppError> {
         if !self
             .registry
             .can_convert(&task.input_format, &task.output_format)
@@ -43,7 +61,7 @@ impl ConverterManager {
                     task.input_format,
                     task.output_format
                 );
-                return converter.convert(task);
+                return converter.convert_with_progress(task, progress, cancel_token);
             }
         }
         Err(AppError::target_unsupported(

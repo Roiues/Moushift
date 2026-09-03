@@ -1,12 +1,14 @@
 use super::page_range::PageRange;
 use super::{open_document, PdfQuality};
 use crate::conversion::formats::FileFormat;
+use crate::conversion::progress::ProgressReporter;
 use crate::errors::AppError;
 use crate::files::output::OutputManager;
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ExtendedColorType};
 use pdfium_render::prelude::*;
 use std::path::Path;
+use tokio_util::sync::CancellationToken;
 
 /// Render PDF pages to raster images.
 ///
@@ -18,6 +20,59 @@ pub fn render_pdf_to_images(
     output_format: FileFormat,
     quality: PdfQuality,
     page_range_spec: Option<&str>,
+) -> Result<Vec<std::path::PathBuf>, AppError> {
+    // Legacy entry point: no progress, no cancellation. Used by direct
+    // callers that don't have a reporter/token (existing tests, future
+    // one-shot commands).
+    render_pdf_to_images_with_output(
+        input,
+        output_format,
+        quality,
+        page_range_spec,
+        None,
+        &ProgressReporter::discarding(),
+        &CancellationToken::new(),
+    )
+}
+
+/// Render PDF pages with progress reporting and cooperative cancellation.
+///
+/// The renderer checks `cancel_token` before each page; if cancelled, it
+/// returns an error and any pages rendered so far are left on disk (the
+/// caller decides whether to clean them up — typically the task is marked
+/// Cancelled and the partial outputs are discarded by the user).
+///
+/// After each page completes, a Determinate progress event is emitted with
+/// ratio = (pages_done / total_pages).
+pub fn render_pdf_to_images_with_progress(
+    input: &Path,
+    output_format: FileFormat,
+    quality: PdfQuality,
+    page_range_spec: Option<&str>,
+    progress: &ProgressReporter,
+    cancel_token: &CancellationToken,
+) -> Result<Vec<std::path::PathBuf>, AppError> {
+    render_pdf_to_images_with_output(
+        input,
+        output_format,
+        quality,
+        page_range_spec,
+        None,
+        progress,
+        cancel_token,
+    )
+}
+
+/// Full renderer entry point used by `PdfConverter`, including custom output
+/// directory support.
+pub fn render_pdf_to_images_with_output(
+    input: &Path,
+    output_format: FileFormat,
+    quality: PdfQuality,
+    page_range_spec: Option<&str>,
+    output_directory: Option<&Path>,
+    progress: &ProgressReporter,
+    cancel_token: &CancellationToken,
 ) -> Result<Vec<std::path::PathBuf>, AppError> {
     debug_assert!(
         matches!(output_format, FileFormat::Png | FileFormat::Jpg | FileFormat::Jpeg),
@@ -41,9 +96,14 @@ pub fn render_pdf_to_images(
         .scale_page_by_factor(scale)
         .set_clear_color(PdfColor::WHITE);
 
-    let dir = input
-        .parent()
-        .ok_or_else(|| AppError::output_dir_not_writable(input))?;
+    let dir = output_directory.unwrap_or_else(|| {
+        input
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+    });
+    if !dir.is_dir() {
+        return Err(AppError::output_dir_not_writable(dir));
+    }
     let stem = input
         .file_stem()
         .ok_or_else(|| AppError::conversion_failed("File has no base name"))?
@@ -51,8 +111,19 @@ pub fn render_pdf_to_images(
         .to_string();
 
     let output = OutputManager::new();
-    let mut paths = Vec::with_capacity(pages.len());
-    for &page_no in &pages {
+    let total = pages.len();
+    let mut paths = Vec::with_capacity(total);
+    for (idx, &page_no) in pages.iter().enumerate() {
+        // Cooperative cancellation: check before each page. The blocking
+        // work inside `page.render_with_config` cannot be interrupted, but
+        // we can at least bail between pages.
+        if cancel_token.is_cancelled() {
+            return Err(AppError::conversion_failed(format!(
+                "cancelled after rendering {}/{} pages",
+                idx, total
+            )));
+        }
+
         let page = document
             .pages()
             .get((page_no - 1) as i32)
@@ -69,6 +140,13 @@ pub fn render_pdf_to_images(
         let path = output.resolve_unique(dir, &filename)?;
         output.write(&path, &bytes)?;
         paths.push(path);
+
+        // Report progress after each page. Ratio is pages_done / total.
+        let done = idx + 1;
+        progress.report(
+            done as f32 / total as f32,
+            Some(format!("{done}/{total} pages")),
+        );
     }
     Ok(paths)
 }
@@ -152,6 +230,35 @@ mod tests {
             // 150 dpi -> scale 150/72; the 300pt page must render wider than 300px.
             assert!(decoded.dimensions().0 > 300);
         }
+    }
+
+    #[test]
+    fn render_writes_to_custom_output_directory() {
+        if runtime::pdfium().is_err() {
+            eprintln!("pdfium runtime unavailable; skipping");
+            return;
+        }
+        let dir = tempdir().unwrap();
+        let input_dir = dir.path().join("input");
+        let output_dir = dir.path().join("output");
+        std::fs::create_dir_all(&input_dir).unwrap();
+        std::fs::create_dir_all(&output_dir).unwrap();
+        let pdf = write_pdf(&input_dir, "report.pdf", 2);
+        let out = render_pdf_to_images_with_output(
+            &pdf,
+            FileFormat::Png,
+            PdfQuality::Standard,
+            None,
+            Some(&output_dir),
+            &ProgressReporter::discarding(),
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        assert_eq!(out.len(), 2);
+        assert!(out.iter().all(|path| path.parent() == Some(output_dir.as_path())));
+        assert!(input_dir.join("report - 1.png").exists() == false);
+        assert!(output_dir.join("report - 1.png").exists());
+        assert!(output_dir.join("report - 2.png").exists());
     }
 
     #[test]
@@ -245,5 +352,99 @@ mod tests {
         let err = render_pdf_to_images(&bad, FileFormat::Png, PdfQuality::Standard, None)
             .unwrap_err();
         assert!(err.code == "invalidPdf" || err.code == "pdfEncrypted");
+    }
+
+    #[test]
+    fn render_emits_progress_for_each_page() {
+        if runtime::pdfium().is_err() {
+            eprintln!("pdfium runtime unavailable; skipping");
+            return;
+        }
+        let dir = tempdir().unwrap();
+        let pdf = write_pdf(dir.path(), "progress.pdf", 3);
+
+        let (tx, mut rx) = tokio::sync::mpsc::channel(16);
+        let reporter = crate::conversion::progress::ProgressReporter::new_for_test(tx);
+        let token = CancellationToken::new();
+
+        let out = render_pdf_to_images_with_progress(
+            &pdf,
+            FileFormat::Png,
+            PdfQuality::Standard,
+            None,
+            &reporter,
+            &token,
+        )
+        .unwrap();
+        assert_eq!(out.len(), 3);
+
+        // Drain the channel and collect the ratios.
+        let mut ratios = Vec::new();
+        while let Ok(event) = rx.try_recv() {
+            if let crate::conversion::progress::ProgressEvent::Determinate { ratio, .. } = event {
+                ratios.push(ratio);
+            }
+        }
+        // Expect 3 events with ratios 1/3, 2/3, 3/3.
+        assert_eq!(ratios.len(), 3);
+        assert!((ratios[0] - 1.0 / 3.0).abs() < 1e-6);
+        assert!((ratios[1] - 2.0 / 3.0).abs() < 1e-6);
+        assert!((ratios[2] - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn render_stops_when_cancelled_between_pages() {
+        if runtime::pdfium().is_err() {
+            eprintln!("pdfium runtime unavailable; skipping");
+            return;
+        }
+        let dir = tempdir().unwrap();
+        let pdf = write_pdf(dir.path(), "cancel.pdf", 5);
+
+        let (tx, mut rx) = tokio::sync::mpsc::channel(16);
+        let reporter = crate::conversion::progress::ProgressReporter::new_for_test(tx);
+        let token = CancellationToken::new();
+        let token_for_thread = token.clone();
+
+        // Cancel the token as soon as we see the first page's progress
+        // event. That means the renderer should stop before starting page 2.
+        let canceller = std::thread::spawn(move || {
+            if let Some(_event) = rx.blocking_recv() {
+                token_for_thread.cancel();
+            }
+        });
+
+        let result = render_pdf_to_images_with_progress(
+            &pdf,
+            FileFormat::Png,
+            PdfQuality::Standard,
+            None,
+            &reporter,
+            &token,
+        );
+
+        canceller.join().unwrap();
+
+        // The render must have been interrupted with a conversion_failed
+        // error, and fewer than 5 pages should be on disk.
+        let err = result.expect_err("render must be cancelled");
+        assert_eq!(err.code, "conversionFailed");
+        // AppError::conversion_failed uses a generic user-facing message;
+        // the detailed "cancelled after N/M pages" reason is in the log
+        // detail, not the message. Asserting on the code is enough here.
+
+        let rendered_count = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("cancel - ")
+            })
+            .count();
+        assert!(
+            rendered_count < 5,
+            "expected fewer than 5 pages on disk, got {rendered_count}"
+        );
     }
 }

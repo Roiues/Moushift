@@ -1,4 +1,5 @@
 use super::super::formats::FileFormat;
+use super::super::progress::ProgressReporter;
 use super::super::result::ConversionResult;
 use super::super::task::ConversionTask;
 use super::Converter;
@@ -67,7 +68,30 @@ impl Converter for ImageConverter {
             .unwrap_or_default()
     }
 
-    fn convert(&self, task: &ConversionTask) -> Result<ConversionResult, AppError> {
+    fn convert_with_progress(
+        &self,
+        task: &ConversionTask,
+        progress: &ProgressReporter,
+        cancel_token: &tokio_util::sync::CancellationToken,
+    ) -> Result<ConversionResult, AppError> {
+        // Image transcoding is a single-shot operation: we can't subdivide
+        // it. Check the token before and after, emit 0%/100% markers so
+        // listeners at least see the task is alive.
+        if cancel_token.is_cancelled() {
+            return Err(AppError::conversion_failed("cancelled before start"));
+        }
+        progress.report(0.0, Some("decoding".to_string()));
+        let result = self.convert_inner(task)?;
+        if cancel_token.is_cancelled() {
+            return Err(AppError::conversion_failed("cancelled after completion"));
+        }
+        progress.report(1.0, Some("encoded".to_string()));
+        Ok(result)
+    }
+}
+
+impl ImageConverter {
+    fn convert_inner(&self, task: &ConversionTask) -> Result<ConversionResult, AppError> {
         let started = Instant::now();
         let input_path = Path::new(&task.input_path);
 
@@ -79,7 +103,12 @@ impl Converter for ImageConverter {
 
         let bytes = encode_image(&image, &task.output_format)?;
 
-        let output = OutputManager::new().resolve_output_path(input_path, &task.output_format)?;
+        let output_directory = task.output_directory.as_deref().map(Path::new);
+        let output = OutputManager::new().resolve_output_path_in(
+            input_path,
+            &task.output_format,
+            output_directory,
+        )?;
         OutputManager::new().write(&output, &bytes)?;
 
         Ok(ConversionResult {

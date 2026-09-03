@@ -22,3 +22,23 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local secrets / environment
+.env
+.env.*
+!.env.example
+
+# Local app data (settings, history, caches)
+*.sqlite
+*.db
+*.sqlite-journal
+*.db-journal
+
+# Rust build artifacts
+src-tauri/target/
+
+# OS generated files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/

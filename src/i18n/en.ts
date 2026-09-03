@@ -6,6 +6,7 @@ const en = {
 
   "nav.convert": "Convert",
   "nav.pdfTools": "PDF Tools",
+  "nav.settings": "Settings",
 
   "drop.title": "Drop your files to the mouse",
   "drop.hint": "Drag files here, or click to choose a file",
@@ -115,6 +116,61 @@ const en = {
   "error.pdfWriteFailed": "Could not write the PDF file.",
   "error.pdfRuntimeMissing":
     "The PDF engine is not available in this build.",
+
+  // Task list
+  "nav.tasks": "Tasks",
+  "tasks.empty": "No conversion tasks yet.",
+  "tasks.emptyHint": "Submitted conversions will appear here.",
+  "tasks.cancel": "Cancel",
+  "tasks.remove": "Remove",
+  "tasks.cancelConfirm": "Cancel this conversion?",
+  "tasks.cancelConfirmYes": "Cancel task",
+  "tasks.cancelConfirmNo": "Keep running",
+  "tasks.openFile": "Open file",
+  "tasks.openFolder": "Open folder",
+  "tasks.errorDetails": "Error details",
+  "tasks.status.pending": "Pending",
+  "tasks.status.queued": "Queued",
+  "tasks.status.running": "Running",
+  "tasks.status.success": "Success",
+  "tasks.status.failed": "Failed",
+  "tasks.status.cancelled": "Cancelled",
+
+  // Output directory
+  "output.title": "Output folder",
+  "output.followInput": "Same as input file",
+  "output.custom": "Custom folder",
+  "output.choose": "Choose folder",
+  "output.clear": "Reset to default",
+
+  // Settings
+  "settings.title": "Settings",
+  "settings.loading": "Loading settings...",
+  "settings.general": "General",
+  "settings.language": "Language",
+  "settings.theme": "Theme",
+  "settings.themeSystem": "System",
+  "settings.themeLight": "Light",
+  "settings.themeDark": "Dark",
+  "settings.conversion": "Conversion",
+  "settings.defaultOutputDirectory": "Default output folder",
+  "settings.sameAsInput": "Same as input file",
+  "settings.choose": "Choose",
+  "settings.clear": "Clear",
+  "settings.maxConcurrentTasks": "Max concurrent tasks",
+  "settings.historyLimit": "History entries to load",
+  "settings.maxHistoryEntries": "Max history entries kept",
+  "settings.maxHistoryHint": "Older entries are deleted automatically.",
+  "settings.clearHistory": "Clear conversion history",
+  "settings.clearingHistory": "Clearing...",
+  "settings.historyCleared": "History cleared.",
+  "settings.save": "Save settings",
+  "settings.saving": "Saving...",
+  "settings.restartRequired": "Takes effect after restarting the app.",
+
+  // Drop zone
+  "drop.cta": "Drop files here",
+  "drop.orClick": "or click to browse",
 };
 
 export default en;

@@ -1,6 +1,11 @@
 pub mod converters;
+pub mod executor;
 pub mod formats;
+pub mod history;
 pub mod manager;
+pub mod progress;
+pub mod queue_scheduler;
 pub mod registry;
 pub mod result;
 pub mod task;
+pub mod task_manager;

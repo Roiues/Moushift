@@ -6,6 +6,7 @@ const zhCN = {
 
   "nav.convert": "格式转换",
   "nav.pdfTools": "PDF 工具",
+  "nav.settings": "设置",
 
   "drop.title": "把文件丢给鼠鼠",
   "drop.hint": "拖拽文件到这里，或者点击选择文件",
@@ -112,6 +113,61 @@ const zhCN = {
   "error.pdfRotateFailed": "页面旋转失败。",
   "error.pdfWriteFailed": "无法写入 PDF 文件。",
   "error.pdfRuntimeMissing": "当前构建缺少 PDF 引擎。",
+
+  // Task list
+  "nav.tasks": "任务",
+  "tasks.empty": "还没有转换任务。",
+  "tasks.emptyHint": "提交后的转换会显示在这里。",
+  "tasks.cancel": "取消",
+  "tasks.remove": "移除",
+  "tasks.cancelConfirm": "确定取消这个转换吗？",
+  "tasks.cancelConfirmYes": "取消任务",
+  "tasks.cancelConfirmNo": "继续运行",
+  "tasks.openFile": "打开文件",
+  "tasks.openFolder": "打开所在文件夹",
+  "tasks.errorDetails": "错误详情",
+  "tasks.status.pending": "待处理",
+  "tasks.status.queued": "排队中",
+  "tasks.status.running": "进行中",
+  "tasks.status.success": "已完成",
+  "tasks.status.failed": "失败",
+  "tasks.status.cancelled": "已取消",
+
+  // Output directory
+  "output.title": "输出文件夹",
+  "output.followInput": "与输入文件相同",
+  "output.custom": "自定义文件夹",
+  "output.choose": "选择文件夹",
+  "output.clear": "恢复默认",
+
+  // Settings
+  "settings.title": "设置",
+  "settings.loading": "正在加载设置...",
+  "settings.general": "通用",
+  "settings.language": "语言",
+  "settings.theme": "主题",
+  "settings.themeSystem": "跟随系统",
+  "settings.themeLight": "浅色",
+  "settings.themeDark": "深色",
+  "settings.conversion": "转换",
+  "settings.defaultOutputDirectory": "默认输出文件夹",
+  "settings.sameAsInput": "与输入文件相同",
+  "settings.choose": "选择",
+  "settings.clear": "清除",
+  "settings.maxConcurrentTasks": "最大并发任务数",
+  "settings.historyLimit": "历史记录加载数量",
+  "settings.maxHistoryEntries": "最大历史记录保留条数",
+  "settings.maxHistoryHint": "超出后自动删除最旧的记录。",
+  "settings.clearHistory": "清空转换历史",
+  "settings.clearingHistory": "正在清空...",
+  "settings.historyCleared": "历史已清空。",
+  "settings.save": "保存设置",
+  "settings.saving": "正在保存...",
+  "settings.restartRequired": "重启应用后生效。",
+
+  // Drop zone
+  "drop.cta": "拖拽文件到这里",
+  "drop.orClick": "或点击浏览",
 };
 
 export default zhCN;

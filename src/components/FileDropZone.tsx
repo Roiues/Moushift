@@ -28,7 +28,9 @@ export function FileDropZone({ dragging, loading, onClick }: FileDropZoneProps) 
           className="h-full w-full rounded-2xl"
         />
       </div>
-      <p className="text-lg font-medium">{t("drop.title")}</p>
+      <p className="text-lg font-medium">
+        {dragging ? t("drop.cta") : t("drop.title")}
+      </p>
       <p className="mt-1 text-sm text-ink-soft">{t("drop.hint")}</p>
       <p className="mt-6 text-xs tracking-wide text-ink-faint">{t("drop.supported")}</p>
     </button>

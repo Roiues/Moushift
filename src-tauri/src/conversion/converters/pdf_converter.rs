@@ -1,4 +1,5 @@
 use super::super::formats::FileFormat;
+use super::super::progress::ProgressReporter;
 use super::super::result::ConversionResult;
 use super::super::task::ConversionTask;
 use super::Converter;
@@ -57,17 +58,43 @@ impl Converter for PdfConverter {
             .unwrap_or_default()
     }
 
-    fn convert(&self, task: &ConversionTask) -> Result<ConversionResult, AppError> {
+    fn convert_with_progress(
+        &self,
+        task: &ConversionTask,
+        progress: &ProgressReporter,
+        cancel_token: &tokio_util::sync::CancellationToken,
+    ) -> Result<ConversionResult, AppError> {
+        // PDF->images goes through the renderer, which reports per-page
+        // progress and honours the cancellation token between pages.
+        // Image->PDF is single-shot; we emit start/end markers here.
+        progress.report(0.0, Some("starting".to_string()));
+        let result = self.convert_inner(task, progress, cancel_token)?;
+        progress.report(1.0, Some("done".to_string()));
+        Ok(result)
+    }
+}
+
+impl PdfConverter {
+    fn convert_inner(
+        &self,
+        task: &ConversionTask,
+        progress: &ProgressReporter,
+        cancel_token: &tokio_util::sync::CancellationToken,
+    ) -> Result<ConversionResult, AppError> {
         let started = Instant::now();
         let input_path = Path::new(&task.input_path);
 
         match (task.input_format, task.output_format) {
             (FileFormat::Pdf, FileFormat::Png | FileFormat::Jpg | FileFormat::Jpeg) => {
-                let paths = renderer::render_pdf_to_images(
+                let output_directory = task.output_directory.as_deref().map(Path::new);
+                let paths = renderer::render_pdf_to_images_with_output(
                     input_path,
                     task.output_format,
                     task.quality.unwrap_or_default(),
                     task.page_range.as_deref(),
+                    output_directory,
+                    progress,
+                    cancel_token,
                 )?;
                 let first = paths.first().ok_or_else(|| {
                     AppError::pdf_render_failed("no pages were rendered")
@@ -90,8 +117,12 @@ impl Converter for PdfConverter {
                 })
             }
             (input, FileFormat::Pdf) if input != FileFormat::Pdf => {
-                let output = OutputManager::new()
-                    .resolve_output_path(input_path, &FileFormat::Pdf)?;
+                let output_directory = task.output_directory.as_deref().map(Path::new);
+                let output = OutputManager::new().resolve_output_path_in(
+                    input_path,
+                    &FileFormat::Pdf,
+                    output_directory,
+                )?;
                 creator::create_pdf_from_images(&[input_path.to_path_buf()], &output)?;
                 let size_bytes = std::fs::metadata(&output).map(|m| m.len()).unwrap_or(0);
                 Ok(ConversionResult {

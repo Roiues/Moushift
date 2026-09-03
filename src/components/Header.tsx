@@ -9,9 +9,10 @@ interface HeaderProps {
   lang: Lang;
   onToggleTheme: () => void;
   onToggleLang: () => void;
+  onOpenSettings: () => void;
 }
 
-export function Header({ theme, lang, onToggleTheme, onToggleLang }: HeaderProps) {
+export function Header({ theme, lang, onToggleTheme, onToggleLang, onOpenSettings }: HeaderProps) {
   const { t } = useI18n();
 
   return (
@@ -36,7 +37,7 @@ export function Header({ theme, lang, onToggleTheme, onToggleLang }: HeaderProps
         <IconButton title={t("header.theme")} onClick={onToggleTheme}>
           {theme === "dark" ? <SunIcon /> : <MoonIcon />}
         </IconButton>
-        <IconButton title={t("header.settings")} disabled onClick={() => {}}>
+        <IconButton title={t("header.settings")} onClick={onOpenSettings}>
           <SettingsIcon />
         </IconButton>
       </div>

@@ -22,15 +22,37 @@ impl OutputManager {
         Self
     }
 
-    /// Compute a unique output path for `input` converted to `output_format`.
+    /// Compute a unique output path using the legacy "next to input"
+    /// directory policy.
     pub fn resolve_output_path(
         &self,
         input: &Path,
         output_format: &FileFormat,
     ) -> Result<PathBuf, AppError> {
-        let dir = input
-            .parent()
-            .ok_or_else(|| AppError::output_dir_not_writable(input))?;
+        self.resolve_output_path_in(input, output_format, input.parent())
+    }
+
+    /// Compute a unique output path, optionally in a caller-supplied
+    /// directory. `None` preserves the legacy input-parent behaviour.
+    ///
+    /// If the requested directory does not exist, we attempt to create it.
+    /// A failure here surfaces as `outputDirNotWritable` so the UI can
+    /// tell the user to pick a different folder.
+    pub fn resolve_output_path_in(
+        &self,
+        input: &Path,
+        output_format: &FileFormat,
+        output_directory: Option<&Path>,
+    ) -> Result<PathBuf, AppError> {
+        let dir = output_directory.unwrap_or_else(|| {
+            input
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+        });
+        if !dir.exists() {
+            fs::create_dir_all(dir)
+                .map_err(|_| AppError::output_dir_not_writable(dir))?;
+        }
         if !dir.is_dir() {
             return Err(AppError::output_dir_not_writable(dir));
         }
@@ -47,6 +69,10 @@ impl OutputManager {
     /// Compute a unique path inside `dir` for a caller-supplied filename
     /// (used by PDF tools that produce several files, e.g. page renders).
     pub fn resolve_unique(&self, dir: &Path, filename: &str) -> Result<PathBuf, AppError> {
+        if !dir.exists() {
+            fs::create_dir_all(dir)
+                .map_err(|_| AppError::output_dir_not_writable(dir))?;
+        }
         if !dir.is_dir() {
             return Err(AppError::output_dir_not_writable(dir));
         }
@@ -140,5 +166,30 @@ mod tests {
         let target = dir.path().join("out.txt");
         OutputManager::new().write(&target, b"hello").unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"hello");
+    }
+
+    #[test]
+    fn creates_missing_output_directory() {
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("photo.webp");
+        std::fs::write(&input, b"webp").unwrap();
+        let missing = dir.path().join("nested").join("output");
+
+        let manager = OutputManager::new();
+        let next = manager
+            .resolve_output_path_in(&input, &FileFormat::Png, Some(&missing))
+            .unwrap();
+        assert!(missing.is_dir());
+        assert_eq!(next.file_name().unwrap().to_string_lossy(), "photo.png");
+    }
+
+    #[test]
+    fn resolve_unique_creates_missing_directory() {
+        let dir = tempdir().unwrap();
+        let missing = dir.path().join("a").join("b");
+        let manager = OutputManager::new();
+        let path = manager.resolve_unique(&missing, "file.txt").unwrap();
+        assert!(missing.is_dir());
+        assert_eq!(path.file_name().unwrap().to_string_lossy(), "file.txt");
     }
 }
