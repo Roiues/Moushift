@@ -192,7 +192,8 @@ impl AppError {
         )
     }
 
-    /// The bundled PDFium runtime (pdfium.dll) could not be located or loaded.
+    /// The bundled PDFium runtime (pdfium.dll / libpdfium.dylib) could not be
+    /// located or loaded.
     /// This should not happen on a correctly bundled build; it is surfaced so
     /// the app degrades gracefully instead of crashing.
     pub fn pdf_runtime_missing(detail: impl fmt::Display) -> Self {

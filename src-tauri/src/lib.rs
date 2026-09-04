@@ -94,17 +94,33 @@ pub fn run() {
         .manage(Arc::clone(&history_store))
         .manage(Arc::clone(&settings_store))
         .setup(move |app| {
-            // Point the PDF runtime at the bundled pdfium.dll so both dev and
-            // installed builds resolve the same library without network access.
-            let dll = app
-                .path()
-                .resolve(
-                    "resources/pdfium.dll",
-                    tauri::path::BaseDirectory::Resource,
-                )
-                .ok();
-            log::info!("pdfium runtime resource path: {:?}", dll);
-            pdf::runtime::set_resource_dll_path(dll);
+            // Point the PDF runtime at the bundled pdfium library so both dev
+            // and installed builds resolve the same library without network
+            // access. Tauri resource targets are always relative to
+            // Contents/Resources, so on macOS the library is bundled at
+            // Contents/Resources/MacOS/libpdfium.dylib.
+            let resource = if cfg!(target_os = "macos") {
+                let bundled = app
+                    .path()
+                    .resolve(
+                        "MacOS/libpdfium.dylib",
+                        tauri::path::BaseDirectory::Resource,
+                    )
+                    .ok();
+                // In dev builds the resource-dir layout doesn't exist; the
+                // build script drops the dylib next to the debug executable
+                // and the runtime search picks it up there instead.
+                bundled.filter(|p| p.is_file())
+            } else {
+                app.path()
+                    .resolve(
+                        "resources/pdfium.dll",
+                        tauri::path::BaseDirectory::Resource,
+                    )
+                    .ok()
+            };
+            log::info!("pdfium runtime resource path: {:?}", resource);
+            pdf::runtime::set_resource_dll_path(resource);
 
             // Forward scheduler progress events to the frontend as Tauri
             // events. Slow subscribers see `Lagged` and can re-pull task
