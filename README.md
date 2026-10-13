@@ -3,7 +3,7 @@
 A fast, friendly desktop file converter for images, PDFs, documents, audio,
 video, and archives.
 
-> 把文件丢给鼠鼠，一键换格式。
+> Drop in a file and switch formats in one click.
 
 Moushift is a **local-first** desktop app. Your files never leave your
 machine — no accounts, no cloud, no telemetry, no online conversion services.
