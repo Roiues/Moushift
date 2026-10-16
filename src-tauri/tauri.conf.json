@@ -36,6 +36,18 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["resources/pdfium.dll", "resources/pdfium-LICENSE.txt"]
+    "resources": {
+      "resources/pdfium.dll": "resources/pdfium.dll",
+      "resources/pdfium-LICENSE.txt": "resources/pdfium-LICENSE.txt",
+      "resources/macos/libpdfium.dylib": "MacOS/libpdfium.dylib"
+    },
+    "macOS": {
+      "frameworks": [],
+      "minimumSystemVersion": "10.15",
+      "exceptionDomain": "",
+      "signingIdentity": null,
+      "hardenedRuntime": true,
+      "entitlements": null
+    }
   }
 }
