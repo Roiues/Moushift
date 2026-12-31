@@ -7,9 +7,7 @@ use crate::errors::AppError;
 /// Returning `Option<String>` (rather than an error) keeps "user pressed
 /// cancel" a normal outcome, not an exceptional one.
 #[tauri::command]
-pub async fn choose_output_directory(
-    app: tauri::AppHandle,
-) -> Result<Option<String>, AppError> {
+pub async fn choose_output_directory(app: tauri::AppHandle) -> Result<Option<String>, AppError> {
     use tauri_plugin_dialog::DialogExt;
 
     let picked = app

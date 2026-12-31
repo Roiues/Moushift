@@ -115,10 +115,7 @@ mod tests {
     #[test]
     fn preserves_user_order() {
         assert_eq!(PageRange::parse("3,1,2", 5).unwrap(), vec![3, 1, 2]);
-        assert_eq!(
-            PageRange::parse("5,1-2,4", 5).unwrap(),
-            vec![5, 1, 2, 4]
-        );
+        assert_eq!(PageRange::parse("5,1-2,4", 5).unwrap(), vec![5, 1, 2, 4]);
     }
 
     #[test]
@@ -131,14 +128,26 @@ mod tests {
 
     #[test]
     fn rejects_zero() {
-        assert_eq!(PageRange::parse("0", 5).unwrap_err().code, "invalidPageRange");
-        assert_eq!(PageRange::parse("0-2", 5).unwrap_err().code, "invalidPageRange");
+        assert_eq!(
+            PageRange::parse("0", 5).unwrap_err().code,
+            "invalidPageRange"
+        );
+        assert_eq!(
+            PageRange::parse("0-2", 5).unwrap_err().code,
+            "invalidPageRange"
+        );
     }
 
     #[test]
     fn rejects_negative() {
-        assert_eq!(PageRange::parse("-1", 5).unwrap_err().code, "invalidPageRange");
-        assert_eq!(PageRange::parse("1--2", 5).unwrap_err().code, "invalidPageRange");
+        assert_eq!(
+            PageRange::parse("-1", 5).unwrap_err().code,
+            "invalidPageRange"
+        );
+        assert_eq!(
+            PageRange::parse("1--2", 5).unwrap_err().code,
+            "invalidPageRange"
+        );
     }
 
     #[test]
@@ -149,14 +158,26 @@ mod tests {
 
     #[test]
     fn rejects_garbage() {
-        assert_eq!(PageRange::parse("abc", 5).unwrap_err().code, "invalidPageRange");
-        assert_eq!(PageRange::parse("1,x", 5).unwrap_err().code, "invalidPageRange");
+        assert_eq!(
+            PageRange::parse("abc", 5).unwrap_err().code,
+            "invalidPageRange"
+        );
+        assert_eq!(
+            PageRange::parse("1,x", 5).unwrap_err().code,
+            "invalidPageRange"
+        );
     }
 
     #[test]
     fn rejects_open_ranges() {
-        assert_eq!(PageRange::parse("1-", 5).unwrap_err().code, "invalidPageRange");
-        assert_eq!(PageRange::parse("-3", 5).unwrap_err().code, "invalidPageRange");
+        assert_eq!(
+            PageRange::parse("1-", 5).unwrap_err().code,
+            "invalidPageRange"
+        );
+        assert_eq!(
+            PageRange::parse("-3", 5).unwrap_err().code,
+            "invalidPageRange"
+        );
     }
 
     #[test]
@@ -164,12 +185,21 @@ mod tests {
         let err = PageRange::parse("999", 5).unwrap_err();
         assert_eq!(err.code, "pageOutOfRange");
         assert_eq!(PageRange::parse("6", 5).unwrap_err().code, "pageOutOfRange");
-        assert_eq!(PageRange::parse("1-3,8-10", 5).unwrap_err().code, "pageOutOfRange");
+        assert_eq!(
+            PageRange::parse("1-3,8-10", 5).unwrap_err().code,
+            "pageOutOfRange"
+        );
     }
 
     #[test]
     fn rejects_empty() {
-        assert_eq!(PageRange::parse("", 5).unwrap_err().code, "invalidPageRange");
-        assert_eq!(PageRange::parse("   ", 5).unwrap_err().code, "invalidPageRange");
+        assert_eq!(
+            PageRange::parse("", 5).unwrap_err().code,
+            "invalidPageRange"
+        );
+        assert_eq!(
+            PageRange::parse("   ", 5).unwrap_err().code,
+            "invalidPageRange"
+        );
     }
 }

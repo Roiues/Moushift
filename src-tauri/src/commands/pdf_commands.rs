@@ -33,7 +33,10 @@ fn build_result(started: Instant, paths: Vec<PathBuf>) -> PdfToolResult {
         output_path,
         size_bytes,
         duration_ms: started.elapsed().as_millis() as u64,
-        output_paths: paths.iter().map(|p| p.to_string_lossy().to_string()).collect(),
+        output_paths: paths
+            .iter()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect(),
     }
 }
 
@@ -91,8 +94,7 @@ pub async fn create_pdf_from_images(paths: Vec<String>) -> Result<PdfToolResult,
         } else {
             "combined".to_string()
         };
-        let output = OutputManager::new()
-            .resolve_unique(dir, &format!("{}.pdf", stem))?;
+        let output = OutputManager::new().resolve_unique(dir, &format!("{}.pdf", stem))?;
 
         creator::create_pdf_from_images(&paths, &output)?;
         Ok(build_result(started, vec![output]))
@@ -184,7 +186,8 @@ pub async fn rotate_pdf(
 
         let dir = parent_dir(&input)?;
         let stem = stem_of(&input)?;
-        let output = OutputManager::new().resolve_unique(dir, &format!("{} - rotated.pdf", stem))?;
+        let output =
+            OutputManager::new().resolve_unique(dir, &format!("{} - rotated.pdf", stem))?;
 
         let target_spec = if target.trim().is_empty() || target == "all" {
             None

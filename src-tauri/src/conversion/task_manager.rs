@@ -50,7 +50,14 @@ impl TaskManager {
 
     pub fn clear_completed(&self) {
         let mut tasks = self.tasks.lock().unwrap();
-        tasks.retain(|_, task| !matches!(task.status, super::task::TaskStatus::Success | super::task::TaskStatus::Failed | super::task::TaskStatus::Cancelled));
+        tasks.retain(|_, task| {
+            !matches!(
+                task.status,
+                super::task::TaskStatus::Success
+                    | super::task::TaskStatus::Failed
+                    | super::task::TaskStatus::Cancelled
+            )
+        });
     }
 }
 
@@ -127,14 +134,20 @@ mod tests {
     #[test]
     fn test_concurrent_access() {
         let manager = Arc::new(TaskManager::new());
-        let handles: Vec<_> = (0..10).map(|i| {
-            let m = Arc::clone(&manager);
-            std::thread::spawn(move || {
-                let task = ConversionTask::new(format!("test{}.png", i).into(), FileFormat::Png, FileFormat::Jpg);
-                let _ = m.create_task(task);
-                m.get_task(&format!("test{}.png", i))
+        let handles: Vec<_> = (0..10)
+            .map(|i| {
+                let m = Arc::clone(&manager);
+                std::thread::spawn(move || {
+                    let task = ConversionTask::new(
+                        format!("test{}.png", i).into(),
+                        FileFormat::Png,
+                        FileFormat::Jpg,
+                    );
+                    let _ = m.create_task(task);
+                    m.get_task(&format!("test{}.png", i))
+                })
             })
-        }).collect();
+            .collect();
         for h in handles {
             let _ = h.join().unwrap();
         }

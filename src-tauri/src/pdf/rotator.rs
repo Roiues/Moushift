@@ -15,7 +15,9 @@ pub fn rotate_pages(
 ) -> Result<(), AppError> {
     let normalized_angle = ((angle % 360) + 360) % 360;
     if normalized_angle % 90 != 0 {
-        return Err(AppError::pdf_rotate_failed("angle must be a multiple of 90"));
+        return Err(AppError::pdf_rotate_failed(
+            "angle must be a multiple of 90",
+        ));
     }
     if normalized_angle == 0 {
         return Err(AppError::pdf_rotate_failed("rotation angle is 0"));

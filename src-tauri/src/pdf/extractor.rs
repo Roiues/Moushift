@@ -81,9 +81,6 @@ mod tests {
             extract_pages(&pdf, "abc").unwrap_err().code,
             "invalidPageRange"
         );
-        assert_eq!(
-            extract_pages(&pdf, "8").unwrap_err().code,
-            "pageOutOfRange"
-        );
+        assert_eq!(extract_pages(&pdf, "8").unwrap_err().code, "pageOutOfRange");
     }
 }

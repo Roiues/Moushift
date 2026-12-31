@@ -11,7 +11,10 @@ const MAX_PAGE_DIMENSION: u32 = 14_400;
 /// The page is sized to the image dimensions (1 point = 1 pixel), so the image
 /// is never cropped or stretched and the page aspect ratio matches the image.
 /// Alpha is flattened onto white because PDF raster images here are RGB.
-pub fn create_pdf_from_images(images: &[std::path::PathBuf], output: &Path) -> Result<(), AppError> {
+pub fn create_pdf_from_images(
+    images: &[std::path::PathBuf],
+    output: &Path,
+) -> Result<(), AppError> {
     if images.is_empty() {
         return Err(AppError::pdf_create_failed("no input images"));
     }
@@ -104,7 +107,11 @@ fn flatten_alpha_to_white(rgba: &image::RgbaImage) -> RgbImage {
         let a = f32::from(px[3]) / 255.0;
         let inv = 1.0 - a;
         let channel = |c: u8| (f32::from(c) * a + 255.0 * inv).round() as u8;
-        rgb.put_pixel(x, y, image::Rgb([channel(px[0]), channel(px[1]), channel(px[2])]));
+        rgb.put_pixel(
+            x,
+            y,
+            image::Rgb([channel(px[0]), channel(px[1]), channel(px[2])]),
+        );
     }
     rgb
 }

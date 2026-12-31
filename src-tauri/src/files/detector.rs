@@ -152,11 +152,7 @@ impl FileDetector {
         }
     }
 
-    fn classify(
-        &self,
-        path: &Path,
-        extension: &str,
-    ) -> (Option<FileFormat>, FileCategory, bool) {
+    fn classify(&self, path: &Path, extension: &str) -> (Option<FileFormat>, FileCategory, bool) {
         // Content signatures are authoritative when they match.
         if let Some(codec) = self.sniff_image_codec(path) {
             let format = match codec {
@@ -221,8 +217,8 @@ fn category_for_extension(ext: &str) -> FileCategory {
         "mp3" | "wav" | "ogg" | "flac" | "aac" | "m4a" | "wma" | "opus" | "mid" | "midi" => {
             FileCategory::Audio
         }
-        "mp4" | "mkv" | "avi" | "mov" | "webm" | "wmv" | "flv" | "m4v" | "mpg" | "mpeg"
-        | "ts" | "3gp" => FileCategory::Video,
+        "mp4" | "mkv" | "avi" | "mov" | "webm" | "wmv" | "flv" | "m4v" | "mpg" | "mpeg" | "ts"
+        | "3gp" => FileCategory::Video,
         "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "tgz" | "iso" | "cab" => {
             FileCategory::Archive
         }
@@ -303,7 +299,11 @@ mod tests {
     fn detects_pdf_by_magic_bytes_and_supports_it() {
         let dir = tempdir().unwrap();
         let pdf = dir.path().join("doc.pdf");
-        std::fs::write(&pdf, b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF").unwrap();
+        std::fs::write(
+            &pdf,
+            b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF",
+        )
+        .unwrap();
         let d = FileDetector::new().detect(&pdf.to_string_lossy()).unwrap();
         assert_eq!(d.format, Some(FileFormat::Pdf));
         assert_eq!(d.category, FileCategory::Pdf);
@@ -325,7 +325,9 @@ mod tests {
         let dir = tempdir().unwrap();
         let f = dir.path().join("fake.pdf");
         std::fs::write(&f, b"this is just plain text, not a pdf").unwrap();
-        let err = FileDetector::new().detect(&f.to_string_lossy()).unwrap_err();
+        let err = FileDetector::new()
+            .detect(&f.to_string_lossy())
+            .unwrap_err();
         assert_eq!(err.code, "invalidPdf");
     }
 

@@ -98,11 +98,7 @@ mod tests {
     #[test]
     fn manager_rejects_unsupported_pair() {
         let manager = ConverterManager::new();
-        let task = ConversionTask::new(
-            "C:/x/a.png".into(),
-            FileFormat::Png,
-            FileFormat::Png,
-        );
+        let task = ConversionTask::new("C:/x/a.png".into(), FileFormat::Png, FileFormat::Png);
         let err = manager.convert(&task).unwrap_err();
         assert_eq!(err.code, "targetUnsupported");
     }

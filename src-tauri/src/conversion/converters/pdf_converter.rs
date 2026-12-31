@@ -96,9 +96,9 @@ impl PdfConverter {
                     progress,
                     cancel_token,
                 )?;
-                let first = paths.first().ok_or_else(|| {
-                    AppError::pdf_render_failed("no pages were rendered")
-                })?;
+                let first = paths
+                    .first()
+                    .ok_or_else(|| AppError::pdf_render_failed("no pages were rendered"))?;
                 let size_bytes = paths
                     .iter()
                     .map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))

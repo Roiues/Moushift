@@ -171,11 +171,7 @@ mod tests {
     async fn submit_and_cancel_via_underlying_scheduler() {
         let (scheduler, task_manager) = build_scheduler();
 
-        let task = ConversionTask::new(
-            "x.png".to_string(),
-            FileFormat::Png,
-            FileFormat::Jpg,
-        );
+        let task = ConversionTask::new("x.png".to_string(), FileFormat::Png, FileFormat::Jpg);
         let id = scheduler.submit(task).expect("submit");
 
         // Task exists in the manager.

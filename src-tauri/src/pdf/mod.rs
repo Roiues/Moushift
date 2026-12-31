@@ -70,7 +70,7 @@ pub(crate) mod test_helpers {
     pub(crate) fn write_pdf(dir: &std::path::Path, name: &str, pages: u32) -> PathBuf {
         let mut body = String::from("%PDF-1.4\n");
         let mut offsets: Vec<usize> = vec![0]; // index = object number
-        let mut next = |body: &mut String, text: String, offsets: &mut Vec<usize>| -> usize {
+        let next = |body: &mut String, text: String, offsets: &mut Vec<usize>| -> usize {
             let num = offsets.len();
             offsets.push(body.len());
             body.push_str(&format!("{} 0 obj\n{}endobj\n", num, text));
