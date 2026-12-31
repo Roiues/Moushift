@@ -164,6 +164,8 @@ const zhCN = {
   "settings.save": "保存设置",
   "settings.saving": "正在保存...",
   "settings.restartRequired": "重启应用后生效。",
+  "settings.about": "关于 Moushift",
+  "settings.version": "版本",
 
   // Drop zone
   "drop.cta": "拖拽文件到这里",
