@@ -2,9 +2,9 @@ pub mod commands;
 pub mod conversion;
 pub mod errors;
 pub mod files;
+mod logging;
 pub mod pdf;
 pub mod settings;
-mod logging;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -43,6 +43,38 @@ fn settings_path() -> std::path::PathBuf {
     dir.join("settings.json")
 }
 
+/// Resolve the bundled PDFium runtime for the current platform.
+///
+/// On macOS Tauri resource targets are relative to `Contents/Resources`, so
+/// the dylib is bundled at `Contents/Resources/MacOS/libpdfium.dylib`. In dev
+/// builds the resource-dir layout does not exist; `build.rs` drops the dylib
+/// next to the debug executable and the runtime search picks it up there.
+#[cfg(target_os = "macos")]
+fn pdfium_resource_path(app: &tauri::App) -> Option<std::path::PathBuf> {
+    app.path()
+        .resolve(
+            "MacOS/libpdfium.dylib",
+            tauri::path::BaseDirectory::Resource,
+        )
+        .ok()
+        .filter(|p| p.is_file())
+}
+
+/// On Windows the DLL is bundled under `resources/pdfium.dll` relative to the
+/// resource directory.
+#[cfg(target_os = "windows")]
+fn pdfium_resource_path(app: &tauri::App) -> Option<std::path::PathBuf> {
+    app.path()
+        .resolve("resources/pdfium.dll", tauri::path::BaseDirectory::Resource)
+        .ok()
+}
+
+/// Other platforms are not currently bundled with a PDFium runtime.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn pdfium_resource_path(_app: &tauri::App) -> Option<std::path::PathBuf> {
+    None
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     logging::init();
@@ -72,10 +104,9 @@ pub fn run() {
     let max_concurrent = settings_store.get().max_concurrent_tasks;
     log::info!("max concurrent conversion tasks: {}", max_concurrent);
 
-    let executor: Arc<conversion::executor::ConverterManagerExecutor> =
-        Arc::new(conversion::executor::ConverterManagerExecutor::new(
-            Arc::clone(&manager),
-        ));
+    let executor: Arc<conversion::executor::ConverterManagerExecutor> = Arc::new(
+        conversion::executor::ConverterManagerExecutor::new(Arc::clone(&manager)),
+    );
     let scheduler = Arc::new(conversion::queue_scheduler::QueueScheduler::new(
         executor,
         Arc::clone(&task_manager),
@@ -94,17 +125,12 @@ pub fn run() {
         .manage(Arc::clone(&history_store))
         .manage(Arc::clone(&settings_store))
         .setup(move |app| {
-            // Point the PDF runtime at the bundled pdfium.dll so both dev and
-            // installed builds resolve the same library without network access.
-            let dll = app
-                .path()
-                .resolve(
-                    "resources/pdfium.dll",
-                    tauri::path::BaseDirectory::Resource,
-                )
-                .ok();
-            log::info!("pdfium runtime resource path: {:?}", dll);
-            pdf::runtime::set_resource_dll_path(dll);
+            // Point the PDF runtime at the bundled pdfium library so both dev
+            // and installed builds resolve the same library without network
+            // access.
+            let resource = pdfium_resource_path(app);
+            log::info!("pdfium runtime resource path: {:?}", resource);
+            pdf::runtime::set_resource_dll_path(resource);
 
             // Forward scheduler progress events to the frontend as Tauri
             // events. Slow subscribers see `Lagged` and can re-pull task
@@ -155,9 +181,7 @@ pub fn run() {
                 loop {
                     match rx.recv().await {
                         Ok(notification) => {
-                            if let Err(e) =
-                                app_handle.emit("conversion-progress", &notification)
-                            {
+                            if let Err(e) = app_handle.emit("conversion-progress", &notification) {
                                 log::warn!(
                                     "failed to emit progress for task {}: {}",
                                     notification.task_id,
