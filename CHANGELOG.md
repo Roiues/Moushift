@@ -38,6 +38,9 @@ Full notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).
 - Platform-native path decoding for open-file / reveal-in-folder commands
   (Unicode, spaces, special characters).
 - macOS PDFium runtime resolution from `Contents/Resources/MacOS/libpdfium.dylib`.
+- Stabilized queue scheduler completion and cancellation cleanup so terminal
+  task state and control-table cleanup remain consistent under concurrent
+  completion and cancellation.
 
 ## [0.2.0]
 

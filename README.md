@@ -57,17 +57,17 @@ implemented.
 
 | Platform | Status | PDFium runtime |
 | --- | --- | --- |
-| Windows x64 | Supported — local v0.3.0 build, tests, and installer packaging verified | `pdfium.dll` |
-| macOS 13+ arm64 (Apple Silicon) | Build target configured — remote v0.3.0 validation pending | `libpdfium.dylib` |
+| Windows x64 | Supported — v0.3.0 CI build, tests, MSI/NSIS packaging, and PDFium runtime validated | `pdfium.dll` |
+| macOS 13+ arm64 (Apple Silicon) | Supported — v0.3.0 arm64 CI build, tests, PDFium runtime, and `.app`/DMG packaging validated; real-device acceptance pending | `libpdfium.dylib` |
 | Intel macOS (x86_64) | Not supported yet | — |
 | Linux / Windows ARM64 | Not supported yet | — |
 
 > macOS arm64 support (bundled `libpdfium.dylib`, `open` / `open -R`,
-> `.app` + DMG packaging) was previously validated on Apple Silicon against
-> v0.2.0. The v0.3.0 tree is configured for remote validation through the
-> cross-platform CI workflow (`.github/workflows/build.yml`). Until that run
-> completes, macOS arm64 remains a prepared build target rather than a fully
-> validated v0.3.0 release platform.
+> `.app` + DMG packaging) is validated by the v0.3.0 cross-platform CI
+> workflow (`.github/workflows/build.yml`). CI verifies the arm64
+> architecture, bundled PDFium runtime loading, bundle metadata, and DMG
+> structure. Installation and interactive GUI acceptance on a physical Apple
+> Silicon Mac remain pending.
 
 ## Screenshots
 
