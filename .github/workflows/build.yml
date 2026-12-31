@@ -1,0 +1,375 @@
+name: Build & Test
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows-x64:
+    name: Windows x64 build & package
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Read application version
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Moushift version: ${version}"
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high
+
+      - name: Verify bundled PDFium integrity
+        run: |
+          set -euo pipefail
+          echo "79D4676B656CFB1ABCEA88F9ADE3B4B0826C5200382DB5F4EC72A636C598C118 *src-tauri/resources/pdfium.dll" | sha256sum -c -
+          echo "961EACD9633FFF6D051DB7208B755E9210E30EFAC7ADEC3E6A6D52798F0CCF0E *src-tauri/resources/pdfium-LICENSE.txt" | sha256sum -c -
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Check Rust formatting
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
+
+      - name: Cargo check
+        working-directory: src-tauri
+        run: cargo check --locked
+
+      - name: Cargo test
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: Cargo clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --all-features --locked
+
+      - name: Build Tauri bundles (MSI + NSIS)
+        run: npm run tauri -- build --target x86_64-pc-windows-msvc --ci
+
+      - name: PDFium runtime smoke test (bundled DLL)
+        run: python .github/scripts/pdfium_smoke.py "src-tauri/target/x86_64-pc-windows-msvc/release/resources/pdfium.dll"
+
+      - name: Verify Windows executable metadata
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = "src-tauri/target/x86_64-pc-windows-msvc/release/moushift.exe"
+          if (-not (Test-Path $exe)) { throw "missing executable: $exe" }
+
+          # PE machine type: 0x8664 = x86_64.
+          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $exe))
+          $peOffset = [BitConverter]::ToInt32($bytes, 0x3c)
+          $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          if ($machine -ne 0x8664) { throw ("unexpected PE machine type: 0x{0:x4}" -f $machine) }
+
+          $info = (Get-Item $exe).VersionInfo
+          if ($info.ProductVersion -ne $env:VERSION) { throw "ProductVersion '$($info.ProductVersion)' != '$env:VERSION'" }
+          if ($info.FileVersion -ne $env:VERSION) { throw "FileVersion '$($info.FileVersion)' != '$env:VERSION'" }
+          if ($info.ProductName -ne "Moushift") { throw "ProductName '$($info.ProductName)' != 'Moushift'" }
+          if ($info.CompanyName -ne "Moushift") { throw "CompanyName '$($info.CompanyName)' != 'Moushift'" }
+          Write-Host "moushift.exe: Product=$($info.ProductName) Version=$($info.ProductVersion) Company=$($info.CompanyName) Machine=0x$('{0:x4}' -f $machine)"
+
+      - name: Verify Windows bundle contents
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          release_dir="src-tauri/target/x86_64-pc-windows-msvc/release"
+          bundle_dir="${release_dir}/bundle"
+
+          msi="${bundle_dir}/msi/Moushift_${VERSION}_x64_en-US.msi"
+          nsis="${bundle_dir}/nsis/Moushift_${VERSION}_x64-setup.exe"
+
+          test -f "${msi}" || { echo "::error::missing MSI installer: ${msi}"; exit 1; }
+          test -f "${nsis}" || { echo "::error::missing NSIS installer: ${nsis}"; exit 1; }
+
+          msi_count="$(find "${bundle_dir}/msi" -maxdepth 1 -name 'Moushift_*.msi' | wc -l | tr -d ' ')"
+          nsis_count="$(find "${bundle_dir}/nsis" -maxdepth 1 -name 'Moushift_*.exe' | wc -l | tr -d ' ')"
+          test "${msi_count}" -eq 1 || { echo "::error::expected exactly 1 MSI, found ${msi_count}"; exit 1; }
+          test "${nsis_count}" -eq 1 || { echo "::error::expected exactly 1 NSIS installer, found ${nsis_count}"; exit 1; }
+
+          # The bundled resources must contain the Windows runtime + license,
+          # and must never leak the macOS dylib.
+          test -f "${release_dir}/resources/pdfium.dll" || { echo "::error::missing bundled resources/pdfium.dll"; exit 1; }
+          test -f "${release_dir}/resources/pdfium-LICENSE.txt" || { echo "::error::missing bundled resources/pdfium-LICENSE.txt"; exit 1; }
+          leaked="$(find "${release_dir}" -name 'libpdfium.dylib' -print -quit)"
+          test -z "${leaked}" || { echo "::error::macOS dylib leaked into Windows build: ${leaked}"; exit 1; }
+
+          # Generated installer scripts must package the Windows runtime and
+          # keep the WebView2 embedBootstrapper silent-install configuration.
+          wxs="${release_dir}/wix/x64/main.wxs"
+          nsi="${release_dir}/nsis/x64/installer.nsi"
+          test -f "${wxs}" || { echo "::error::missing generated WiX script: ${wxs}"; exit 1; }
+          test -f "${nsi}" || { echo "::error::missing generated NSIS script: ${nsi}"; exit 1; }
+          grep -q 'pdfium\.dll' "${wxs}" || { echo "::error::MSI script does not package pdfium.dll"; exit 1; }
+          grep -q 'pdfium-LICENSE\.txt' "${wxs}" || { echo "::error::MSI script does not package pdfium-LICENSE.txt"; exit 1; }
+          grep -q 'pdfium\.dll' "${nsi}" || { echo "::error::NSIS script does not package pdfium.dll"; exit 1; }
+          grep -q 'pdfium-LICENSE\.txt' "${nsi}" || { echo "::error::NSIS script does not package pdfium-LICENSE.txt"; exit 1; }
+          grep -q 'embedBootstrapper' "${nsi}" || { echo "::error::NSIS script lost WebView2 embedBootstrapper"; exit 1; }
+          grep -q '/silent' "${nsi}" || { echo "::error::NSIS script lost silent WebView2 install args"; exit 1; }
+
+          ls -l "${msi}" "${nsis}"
+          mkdir -p artifacts/windows
+          cp "${msi}" "${nsis}" artifacts/windows/
+          (cd artifacts/windows && sha256sum ./*.msi ./*.exe > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Moushift-${{ steps.version.outputs.version }}-Windows-x64
+          path: artifacts/windows/
+          retention-days: 14
+          if-no-files-found: error
+
+  macos-arm64:
+    name: macOS arm64 build & package
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Verify Apple Silicon runner
+        run: |
+          set -euo pipefail
+          arch="$(uname -m)"
+          echo "Runner architecture (uname -m): ${arch}"
+          if [ "${arch}" != "arm64" ]; then
+            echo "::error::macOS job requires an arm64 runner, got ${arch}"
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin
+          components: rustfmt, clippy
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Read application version
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Moushift version: ${version}"
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high
+
+      - name: Verify bundled PDFium integrity
+        run: |
+          set -euo pipefail
+          echo "AFB2D3EB3A6992E32CBCD3B616E1C582CA0893372989A473E9072541D6C4987E *src-tauri/resources/macos/libpdfium.dylib" | shasum -a 256 -c -
+          echo "961EACD9633FFF6D051DB7208B755E9210E30EFAC7ADEC3E6A6D52798F0CCF0E *src-tauri/resources/pdfium-LICENSE.txt" | shasum -a 256 -c -
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Check Rust formatting
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
+
+      - name: Cargo check
+        working-directory: src-tauri
+        run: cargo check --locked
+
+      - name: Cargo test
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: Cargo clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --all-features --locked
+
+      - name: Build Tauri bundles (.app + DMG)
+        run: npm run tauri -- build --target aarch64-apple-darwin --ci
+
+      - name: PDFium runtime smoke test (bundled dylib)
+        run: python3 .github/scripts/pdfium_smoke.py "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Moushift.app/Contents/Resources/MacOS/libpdfium.dylib"
+
+      - name: Verify macOS app bundle and DMG
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          bundle_dir="src-tauri/target/aarch64-apple-darwin/release/bundle"
+          app="${bundle_dir}/macos/Moushift.app"
+          dmg="${bundle_dir}/dmg/Moushift_${VERSION}_aarch64.dmg"
+
+          test -d "${app}" || { echo "::error::missing app bundle: ${app}"; exit 1; }
+          test -f "${dmg}" || { echo "::error::missing DMG: ${dmg}"; exit 1; }
+
+          dmg_count="$(find "${bundle_dir}/dmg" -maxdepth 1 -name 'Moushift_*.dmg' | wc -l | tr -d ' ')"
+          test "${dmg_count}" -eq 1 || { echo "::error::expected exactly 1 DMG, found ${dmg_count}"; exit 1; }
+
+          main_bin="${app}/Contents/MacOS/Moushift"
+          dylib="${app}/Contents/Resources/MacOS/libpdfium.dylib"
+          license="${app}/Contents/Resources/resources/pdfium-LICENSE.txt"
+          plist="${app}/Contents/Info.plist"
+
+          test -f "${main_bin}" || { echo "::error::missing main binary: ${main_bin}"; exit 1; }
+          test -f "${dylib}" || { echo "::error::missing bundled PDFium dylib: ${dylib}"; exit 1; }
+          test -f "${license}" || { echo "::error::missing PDFium license: ${license}"; exit 1; }
+          test -f "${plist}" || { echo "::error::missing Info.plist: ${plist}"; exit 1; }
+
+          leaked="$(find "${app}" -name 'pdfium.dll' -print -quit)"
+          test -z "${leaked}" || { echo "::error::Windows pdfium.dll leaked into macOS bundle: ${leaked}"; exit 1; }
+
+          echo "== uname -m =="
+          uname -m
+          echo "== file =="
+          file "${main_bin}" "${dylib}"
+          echo "== lipo -info =="
+          main_arch="$(lipo -info "${main_bin}")"
+          dylib_arch="$(lipo -info "${dylib}")"
+          echo "${main_arch}"
+          echo "${dylib_arch}"
+          case "${main_arch}" in
+            *arm64*) ;;
+            *) echo "::error::main binary is not arm64: ${main_arch}"; exit 1 ;;
+          esac
+          case "${dylib_arch}" in
+            *arm64*) ;;
+            *) echo "::error::libpdfium.dylib is not arm64: ${dylib_arch}"; exit 1 ;;
+          esac
+
+          echo "== otool -L =="
+          otool -L "${main_bin}"
+          otool -L "${dylib}"
+
+          echo "== dependency path check =="
+          if otool -L "${main_bin}" "${dylib}" | grep -E '/opt/homebrew|/usr/local'; then
+            echo "::error::bundle depends on a Homebrew or local absolute path"
+            exit 1
+          fi
+
+          echo "== deployment target (informational) =="
+          otool -l "${main_bin}" | grep -A4 'LC_BUILD_VERSION' || true
+          otool -l "${dylib}" | grep -A4 'LC_BUILD_VERSION' || true
+
+          echo "== Info.plist =="
+          plutil -lint "${plist}"
+          bundle_id="$(plutil -extract CFBundleIdentifier raw "${plist}")"
+          short_version="$(plutil -extract CFBundleShortVersionString raw "${plist}")"
+          bundle_version="$(plutil -extract CFBundleVersion raw "${plist}")"
+          min_system="$(plutil -extract LSMinimumSystemVersion raw "${plist}" 2>/dev/null || true)"
+          echo "CFBundleIdentifier=${bundle_id}"
+          echo "CFBundleShortVersionString=${short_version}"
+          echo "CFBundleVersion=${bundle_version}"
+          echo "LSMinimumSystemVersion=${min_system}"
+          test "${bundle_id}" = "com.moushift.app" || { echo "::error::unexpected CFBundleIdentifier: ${bundle_id}"; exit 1; }
+          test "${short_version}" = "${VERSION}" || { echo "::error::CFBundleShortVersionString ${short_version} != ${VERSION}"; exit 1; }
+          test "${bundle_version}" = "${VERSION}" || { echo "::error::CFBundleVersion ${bundle_version} != ${VERSION}"; exit 1; }
+          test "${min_system}" = "13.0" || { echo "::error::LSMinimumSystemVersion ${min_system} != 13.0"; exit 1; }
+
+          echo "== bundle resources =="
+          ls -la "${app}/Contents/Resources"
+          ls -la "${app}/Contents/Resources/MacOS"
+
+          echo "== codesign status (informational: no Developer ID is configured in CI) =="
+          sig_out="$(codesign -dv --verbose=4 "${app}" 2>&1 || true)"
+          echo "${sig_out}"
+          case "${sig_out}" in
+            *"Authority=Developer ID Application"*) sig_kind="Developer ID" ;;
+            *"Signature=adhoc"*) sig_kind="ad-hoc" ;;
+            *) sig_kind="unsigned-or-unknown" ;;
+          esac
+          echo "macOS signature: ${sig_kind}" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "${sig_out}" in
+            *flags=*runtime*) echo "Hardened runtime flag: present" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            *)
+              echo "::warning::hardened runtime flag not reported by codesign (expected for ad-hoc builds)"
+              echo "Hardened runtime flag: not reported" | tee -a "$GITHUB_STEP_SUMMARY"
+              ;;
+          esac
+
+          echo "== hdiutil verify =="
+          hdiutil verify "${dmg}"
+
+          echo "== DMG contents =="
+          mount_dir="$(mktemp -d)"
+          hdiutil attach "${dmg}" -mountpoint "${mount_dir}" -nobrowse -readonly -quiet
+          test -d "${mount_dir}/Moushift.app" || { hdiutil detach "${mount_dir}" -quiet || true; echo "::error::DMG does not contain Moushift.app"; exit 1; }
+          hdiutil detach "${mount_dir}" -quiet
+
+          mkdir -p artifacts/macos
+          cp "${dmg}" artifacts/macos/
+          app_zip="artifacts/macos/Moushift_${VERSION}_aarch64.app.zip"
+          ditto -c -k --sequesterRsrc --keepParent "${app}" "${app_zip}"
+          unzip -t "${app_zip}"
+          (cd artifacts/macos && shasum -a 256 ./*.dmg ./*.app.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Moushift-${{ steps.version.outputs.version }}-macOS-arm64
+          path: artifacts/macos/
+          retention-days: 14
+          if-no-files-found: error
