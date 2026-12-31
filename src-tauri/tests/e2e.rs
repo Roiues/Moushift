@@ -2,20 +2,21 @@
 //! detect the input file -> build a task -> resolve through the
 //! ConverterManager -> write via OutputManager.
 
+use image::{DynamicImage, GenericImageView, ImageBuffer, ImageFormat, Rgba};
 use moushift_lib::conversion::formats::FileFormat;
 use moushift_lib::conversion::manager::ConverterManager;
 use moushift_lib::conversion::result::ConversionResult;
 use moushift_lib::conversion::task::ConversionTask;
 use moushift_lib::files::detector::FileDetector;
 use moushift_lib::pdf::runtime;
-use image::{DynamicImage, GenericImageView, ImageBuffer, ImageFormat, Rgba};
 use std::path::Path;
 use tempfile::tempdir;
 
 fn write_fixture(dir: &Path, name: &str, fmt: ImageFormat) -> std::path::PathBuf {
     let path = dir.join(name);
-    let img: ImageBuffer<Rgba<u8>, Vec<u8>> =
-        ImageBuffer::from_fn(6, 6, |x, y| Rgba([(x * 40) as u8, (y * 40) as u8, 150, 255]));
+    let img: ImageBuffer<Rgba<u8>, Vec<u8>> = ImageBuffer::from_fn(6, 6, |x, y| {
+        Rgba([(x * 40) as u8, (y * 40) as u8, 150, 255])
+    });
     let out: DynamicImage = if fmt == ImageFormat::Jpeg {
         DynamicImage::ImageRgba8(img).to_rgb8().into()
     } else {
@@ -29,15 +30,15 @@ fn convert(input: &Path, output_format: FileFormat) -> ConversionResult {
     let detected = FileDetector::new()
         .detect(&input.to_string_lossy())
         .expect("file detected");
-    let input_format = detected
-        .format
-        .expect("input format resolved by detector");
+    let input_format = detected.format.expect("input format resolved by detector");
     let task = ConversionTask::new(
         input.to_string_lossy().to_string(),
         input_format,
         output_format,
     );
-    ConverterManager::new().convert(&task).expect("conversion ok")
+    ConverterManager::new()
+        .convert(&task)
+        .expect("conversion ok")
 }
 
 fn decode(path: &str) -> DynamicImage {
@@ -51,7 +52,7 @@ fn decode(path: &str) -> DynamicImage {
 fn write_pdf(dir: &Path, name: &str, pages: u32) -> std::path::PathBuf {
     let mut body = String::from("%PDF-1.4\n");
     let mut offsets: Vec<usize> = vec![0];
-    let mut next = |body: &mut String, text: String, offsets: &mut Vec<usize>| -> usize {
+    let next = |body: &mut String, text: String, offsets: &mut Vec<usize>| -> usize {
         let num = offsets.len();
         offsets.push(body.len());
         body.push_str(&format!("{} 0 obj\n{}endobj\n", num, text));
@@ -61,7 +62,10 @@ fn write_pdf(dir: &Path, name: &str, pages: u32) -> std::path::PathBuf {
         let parent = pages + 1;
         next(
             &mut body,
-            format!("<< /Type /Page /Parent {} 0 R /MediaBox [0 0 300 200] >>", parent),
+            format!(
+                "<< /Type /Page /Parent {} 0 R /MediaBox [0 0 300 200] >>",
+                parent
+            ),
             &mut offsets,
         );
     }
@@ -101,7 +105,11 @@ fn png_to_jpg_round_trip_via_command_pipeline() {
 
     // PNG -> JPG
     let jpg_result = convert(&png, FileFormat::Jpg);
-    assert!(jpg_result.output_path.ends_with("photo.jpg"), "{}", jpg_result.output_path);
+    assert!(
+        jpg_result.output_path.ends_with("photo.jpg"),
+        "{}",
+        jpg_result.output_path
+    );
     let jpg = Path::new(&jpg_result.output_path);
     assert!(jpg.exists());
     assert_eq!(decode(&jpg_result.output_path).dimensions(), (6, 6));
@@ -141,7 +149,9 @@ fn fake_pdf_is_rejected_at_detection() {
     let dir = tempdir().unwrap();
     let pdf = dir.path().join("doc.pdf");
     std::fs::write(&pdf, b"plain text pretending to be a pdf").unwrap();
-    let err = FileDetector::new().detect(&pdf.to_string_lossy()).unwrap_err();
+    let err = FileDetector::new()
+        .detect(&pdf.to_string_lossy())
+        .unwrap_err();
     assert_eq!(err.code, "invalidPdf");
 }
 
@@ -184,5 +194,8 @@ fn image_to_pdf_via_command_pipeline() {
         eprintln!("pdfium runtime unavailable; skipping page-count assertion");
         return;
     }
-    assert_eq!(moushift_lib::pdf::renderer::page_count(Path::new(&result.output_path)).unwrap(), 1);
+    assert_eq!(
+        moushift_lib::pdf::renderer::page_count(Path::new(&result.output_path)).unwrap(),
+        1
+    );
 }

@@ -73,9 +73,10 @@ pub(super) fn select_pages(src: &mut Document, indices: &[u32]) -> Result<Docume
     let page_ids: std::collections::BTreeMap<u32, ObjectId> = src.get_pages();
     let mut selected: Vec<ObjectId> = Vec::with_capacity(indices.len());
     for &n in indices {
-        let pid = page_ids.get(&n).copied().ok_or_else(|| {
-            AppError::page_out_of_range(format!("page {} does not exist", n))
-        })?;
+        let pid = page_ids
+            .get(&n)
+            .copied()
+            .ok_or_else(|| AppError::page_out_of_range(format!("page {} does not exist", n)))?;
         selected.push(pid);
     }
 

@@ -9,7 +9,9 @@ use std::path::Path;
 /// caller (UI) owns the ordering; files are never re-sorted here.
 pub fn merge_pdfs(inputs: &[std::path::PathBuf], output: &Path) -> Result<(), AppError> {
     if inputs.len() < 2 {
-        return Err(AppError::pdf_merge_failed("need at least two PDFs to merge"));
+        return Err(AppError::pdf_merge_failed(
+            "need at least two PDFs to merge",
+        ));
     }
 
     let mut out = Document::with_version("1.7");
@@ -39,7 +41,8 @@ pub fn merge_pdfs(inputs: &[std::path::PathBuf], output: &Path) -> Result<(), Ap
 
     out.max_id = max_id;
     finalize(&mut out, pages_id, kids)?;
-    out.save(output).map_err(|e| AppError::pdf_write_failed(output, e))?;
+    out.save(output)
+        .map_err(|e| AppError::pdf_write_failed(output, e))?;
     Ok(())
 }
 
@@ -70,8 +73,7 @@ pub(super) fn finalize(
 }
 
 pub(super) fn load_tool_doc(path: &Path) -> Result<Document, AppError> {
-    Document::load(path)
-        .map_err(|e| AppError::invalid_pdf(format!("{}: {}", path.display(), e)))
+    Document::load(path).map_err(|e| AppError::invalid_pdf(format!("{}: {}", path.display(), e)))
 }
 
 #[cfg(test)]

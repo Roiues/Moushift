@@ -44,14 +44,10 @@ impl OutputManager {
         output_format: &FileFormat,
         output_directory: Option<&Path>,
     ) -> Result<PathBuf, AppError> {
-        let dir = output_directory.unwrap_or_else(|| {
-            input
-                .parent()
-                .unwrap_or_else(|| Path::new("."))
-        });
+        let dir =
+            output_directory.unwrap_or_else(|| input.parent().unwrap_or_else(|| Path::new(".")));
         if !dir.exists() {
-            fs::create_dir_all(dir)
-                .map_err(|_| AppError::output_dir_not_writable(dir))?;
+            fs::create_dir_all(dir).map_err(|_| AppError::output_dir_not_writable(dir))?;
         }
         if !dir.is_dir() {
             return Err(AppError::output_dir_not_writable(dir));
@@ -70,8 +66,7 @@ impl OutputManager {
     /// (used by PDF tools that produce several files, e.g. page renders).
     pub fn resolve_unique(&self, dir: &Path, filename: &str) -> Result<PathBuf, AppError> {
         if !dir.exists() {
-            fs::create_dir_all(dir)
-                .map_err(|_| AppError::output_dir_not_writable(dir))?;
+            fs::create_dir_all(dir).map_err(|_| AppError::output_dir_not_writable(dir))?;
         }
         if !dir.is_dir() {
             return Err(AppError::output_dir_not_writable(dir));
@@ -126,8 +121,13 @@ mod tests {
         std::fs::write(&existing, b"keep me").unwrap();
 
         let manager = OutputManager::new();
-        let first = manager.resolve_output_path(&input, &FileFormat::Png).unwrap();
-        assert_eq!(first.file_name().unwrap().to_string_lossy(), "photo (1).png");
+        let first = manager
+            .resolve_output_path(&input, &FileFormat::Png)
+            .unwrap();
+        assert_eq!(
+            first.file_name().unwrap().to_string_lossy(),
+            "photo (1).png"
+        );
         assert!(!first.exists());
 
         // The original must never be touched.
@@ -145,7 +145,9 @@ mod tests {
         std::fs::write(dir.path().join("photo (2).png"), b"3").unwrap();
 
         let manager = OutputManager::new();
-        let next = manager.resolve_output_path(&input, &FileFormat::Png).unwrap();
+        let next = manager
+            .resolve_output_path(&input, &FileFormat::Png)
+            .unwrap();
         assert_eq!(next.file_name().unwrap().to_string_lossy(), "photo (3).png");
     }
 
@@ -156,7 +158,9 @@ mod tests {
         std::fs::write(&input, b"webp").unwrap();
 
         let manager = OutputManager::new();
-        let next = manager.resolve_output_path(&input, &FileFormat::Jpg).unwrap();
+        let next = manager
+            .resolve_output_path(&input, &FileFormat::Jpg)
+            .unwrap();
         assert_eq!(next.file_name().unwrap().to_string_lossy(), "photo.jpg");
     }
 

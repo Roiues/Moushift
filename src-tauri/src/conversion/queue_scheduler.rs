@@ -188,11 +188,7 @@ impl QueueScheduler {
             // select! resolving and now. Without this, a cancelled task
             // would still flip to Running and produce a conversion.
             if token_for_task.is_cancelled() {
-                Self::mark_cancelled(
-                    &task_manager,
-                    &task_id,
-                    "cancelled after acquire",
-                );
+                Self::mark_cancelled(&task_manager, &task_id, "cancelled after acquire");
                 drop(permit);
                 Self::remove_control(&controls, &task_id_for_cleanup);
                 return;
@@ -223,9 +219,8 @@ impl QueueScheduler {
             // Wire the progress channel. The executor holds the sending
             // half via a `ProgressReporter`; we consume events here in the
             // same `select!` loop that waits on the blocking handle.
-            let (progress_tx, mut progress_rx) = tokio::sync::mpsc::channel(
-                ProgressReporter::CHANNEL_CAPACITY,
-            );
+            let (progress_tx, mut progress_rx) =
+                tokio::sync::mpsc::channel(ProgressReporter::CHANNEL_CAPACITY);
             let reporter = ProgressReporter::new(progress_tx);
 
             let exec_task = task.clone();
@@ -333,12 +328,16 @@ impl QueueScheduler {
             // executor was running. If the task vanished from the manager
             // (external cleanup), there's nothing left to persist — just
             // clean up and exit.
+            // Hold the controls lock across the terminal state transition and
+            // control removal. cancel() takes the same lock before firing the
+            // token, so either cancellation wins and the wrapper records it,
+            // or completion wins and cancel() observes "already finished".
+            let mut table = controls.lock().expect("controls mutex poisoned");
             let Some(mut finished) = task_manager.get_task(&task_id) else {
-                log::warn!(
-                    "task {task_id}: missing from manager at completion"
-                );
+                log::warn!("task {task_id}: missing from manager at completion");
+                table.remove(&task_id_for_cleanup);
+                drop(table);
                 drop(permit);
-                Self::remove_control(&controls, &task_id_for_cleanup);
                 return;
             };
             match result {
@@ -353,9 +352,7 @@ impl QueueScheduler {
                         // Task-id mismatch is an internal consistency error
                         // (the executor returned the wrong task's result),
                         // not a conversion failure. Surface it distinctly.
-                        log::error!(
-                            "task {task_id}: internal consistency error: {err}"
-                        );
+                        log::error!("task {task_id}: internal consistency error: {err}");
                         finished.set_error(format!("internal: {err}"));
                     }
                 }
@@ -365,10 +362,7 @@ impl QueueScheduler {
                     if token_for_task.is_cancelled() {
                         finished.cancel_with(err.message);
                     } else {
-                        log::warn!(
-                            "task {task_id}: conversion failed: {}",
-                            err.message
-                        );
+                        log::warn!("task {task_id}: conversion failed: {}", err.message);
                         finished.set_error(err.message);
                     }
                 }
@@ -376,8 +370,10 @@ impl QueueScheduler {
             if let Err(err) = task_manager.update_task(finished) {
                 log::error!("task {task_id}: failed to persist final state: {err}");
             }
+            let removed = table.remove(&task_id_for_cleanup);
+            drop(table);
+            drop(removed);
             drop(permit);
-            Self::remove_control(&controls, &task_id_for_cleanup);
         });
 
         // Fill in the JoinHandle on the control entry we registered before
@@ -431,9 +427,7 @@ impl QueueScheduler {
             /// Wrapper is in Queued or Acquired phase: abort is effective.
             /// We take the control entry out of the table because the
             /// wrapper will not run its own cleanup after being aborted.
-            Abort {
-                handle: Option<JoinHandle<()>>,
-            },
+            Abort { handle: Option<JoinHandle<()>> },
             /// Wrapper is in Running phase: abort is useless against the
             /// blocking executor. We only fire the token; the wrapper
             /// retains its control entry and self-removes when it exits,
@@ -442,12 +436,10 @@ impl QueueScheduler {
             SignalRunning,
         }
 
-        let (token, action) = {
+        let action = {
             let mut table = self.controls.lock().expect("controls mutex poisoned");
             let phase = match table.get(task_id) {
-                Some(control) => {
-                    ExecutionPhase::from_u8(control.phase.load(Ordering::SeqCst))
-                }
+                Some(control) => ExecutionPhase::from_u8(control.phase.load(Ordering::SeqCst)),
                 None => {
                     // No control entry → either the task finished already
                     // (and self-removed) or it never existed.
@@ -456,9 +448,7 @@ impl QueueScheduler {
                         Some(task)
                             if matches!(
                                 task.status,
-                                TaskStatus::Success
-                                    | TaskStatus::Failed
-                                    | TaskStatus::Cancelled
+                                TaskStatus::Success | TaskStatus::Failed | TaskStatus::Cancelled
                             ) =>
                         {
                             Err("task already finished".to_string())
@@ -481,32 +471,26 @@ impl QueueScheduler {
                     // Remove the entry: the wrapper is about to be aborted
                     // and will not run its own remove_control.
                     let control = table.remove(task_id).expect("entry exists");
-                    let token = control.cancel_token.clone();
-                    (
-                        token,
-                        Action::Abort {
-                            handle: control.join_handle,
-                        },
-                    )
+                    control.cancel_token.cancel();
+                    Action::Abort {
+                        handle: control.join_handle,
+                    }
                 }
                 ExecutionPhase::Running => {
                     // Keep the entry in the table; the wrapper will remove
                     // it on exit. We only need the token.
-                    let token = table
+                    table
                         .get(task_id)
                         .expect("entry exists")
                         .cancel_token
-                        .clone();
-                    (token, Action::SignalRunning)
+                        .cancel();
+                    Action::SignalRunning
                 }
             }
         };
-        // Lock is released here.
-
-        // Fire the token for ALL paths — it's the authoritative signal for
-        // Running, and a redundant safety net for Queued/Acquired (in case
-        // abort() loses the race against the wrapper advancing its phase).
-        token.cancel();
+        // Lock is released here. The token is cancelled while the controls
+        // lock is held so completion and cancellation have a single
+        // linearization point.
 
         match action {
             Action::Abort { handle } => {
@@ -518,11 +502,7 @@ impl QueueScheduler {
                 // If the wrapper had *just* crossed into Running and wins
                 // the race, `cancel_with` is idempotent for our purposes
                 // (status remains Cancelled either way).
-                Self::mark_cancelled(
-                    &self.task_manager,
-                    task_id,
-                    "cancelled while queued",
-                );
+                Self::mark_cancelled(&self.task_manager, task_id, "cancelled while queued");
             }
             Action::SignalRunning => {
                 // The wrapper will observe the token after the executor
@@ -544,10 +524,7 @@ impl QueueScheduler {
         }
     }
 
-    fn remove_control(
-        controls: &Arc<Mutex<HashMap<String, TaskControl>>>,
-        task_id: &str,
-    ) {
+    fn remove_control(controls: &Arc<Mutex<HashMap<String, TaskControl>>>, task_id: &str) {
         // Dropping the removed TaskControl releases the JoinHandle; on an
         // already-finished task this is a no-op.
         let entry = controls
@@ -652,10 +629,20 @@ mod tests {
         let task_manager = Arc::new(TaskManager::new());
         let scheduler = QueueScheduler::new(executor, Arc::clone(&task_manager), 2);
 
+        // Occupy every execution slot so the submitted task is deterministically
+        // observable in Queued before the wrapper can transition to Running.
+        let queued_permits = scheduler
+            .semaphore
+            .clone()
+            .acquire_many_owned(2)
+            .await
+            .expect("test holds all queue slots");
+
         let id = scheduler.submit(make_task("ok.png")).expect("submit");
 
         let initial = task_manager.get_task(&id).expect("task registered");
         assert_eq!(initial.status, TaskStatus::Queued);
+        drop(queued_permits);
 
         let finished = wait_for_status(
             &task_manager,
@@ -717,7 +704,9 @@ mod tests {
         // first finishes.
         let scheduler = QueueScheduler::new(executor, Arc::clone(&task_manager), 1);
 
-        let first_id = scheduler.submit(make_task("first.png")).expect("submit first");
+        let first_id = scheduler
+            .submit(make_task("first.png"))
+            .expect("submit first");
         wait_for_status(
             &task_manager,
             &first_id,
@@ -726,7 +715,9 @@ mod tests {
         )
         .await;
 
-        let second_id = scheduler.submit(make_task("second.png")).expect("submit second");
+        let second_id = scheduler
+            .submit(make_task("second.png"))
+            .expect("submit second");
         // Give the wrapper a moment to enter the select!.
         tokio::time::sleep(Duration::from_millis(20)).await;
         let queued = task_manager.get_task(&second_id).expect("second exists");
@@ -742,7 +733,10 @@ mod tests {
         )
         .await;
         assert_eq!(finished.status, TaskStatus::Cancelled);
-        assert!(finished.started_at.is_none(), "queued cancel must not start");
+        assert!(
+            finished.started_at.is_none(),
+            "queued cancel must not start"
+        );
         assert!(finished.output_path.is_none());
 
         // Only the first task may have entered the executor.
@@ -803,7 +797,10 @@ mod tests {
         )
         .await;
         assert_eq!(finished.status, TaskStatus::Cancelled);
-        assert!(finished.started_at.is_some(), "running cancel keeps started_at");
+        assert!(
+            finished.started_at.is_some(),
+            "running cancel keeps started_at"
+        );
         assert!(finished.finished_at.is_some());
         assert!(finished.output_path.is_none());
     }
@@ -861,11 +858,7 @@ mod tests {
             let (executor, _, _) = StubExecutor::new(Duration::from_millis(5), false);
             let executor: Arc<dyn ConversionExecutor> = Arc::new(executor);
             let task_manager = Arc::new(TaskManager::new());
-            let scheduler = Arc::new(QueueScheduler::new(
-                executor,
-                Arc::clone(&task_manager),
-                2,
-            ));
+            let scheduler = Arc::new(QueueScheduler::new(executor, Arc::clone(&task_manager), 2));
 
             let id = scheduler.submit(make_task("race.png")).expect("submit");
 
@@ -1013,11 +1006,7 @@ mod tests {
             let (executor, _, _) = StubExecutor::new(Duration::from_millis(3), false);
             let executor: Arc<dyn ConversionExecutor> = Arc::new(executor);
             let task_manager = Arc::new(TaskManager::new());
-            let scheduler = Arc::new(QueueScheduler::new(
-                executor,
-                Arc::clone(&task_manager),
-                1,
-            ));
+            let scheduler = Arc::new(QueueScheduler::new(executor, Arc::clone(&task_manager), 1));
 
             let id = scheduler.submit(make_task("sweep.png")).expect("submit");
 
@@ -1036,9 +1025,7 @@ mod tests {
                     }
                 }
                 if start.elapsed() > Duration::from_secs(5) {
-                    panic!(
-                        "delay={delay_micros}us: task {id} stuck in non-terminal state"
-                    );
+                    panic!("delay={delay_micros}us: task {id} stuck in non-terminal state");
                 }
                 tokio::time::sleep(Duration::from_millis(1)).await;
             };
@@ -1253,7 +1240,9 @@ mod tests {
         let task_manager = Arc::new(TaskManager::new());
         let scheduler = QueueScheduler::new(executor, Arc::clone(&task_manager), 1);
 
-        let id = scheduler.submit(make_task("cancelwins.png")).expect("submit");
+        let id = scheduler
+            .submit(make_task("cancelwins.png"))
+            .expect("submit");
 
         wait_for_status(
             &task_manager,
@@ -1337,7 +1326,7 @@ mod tests {
                         ratios.push(ratio);
                     }
                 }
-                Ok(Ok(_)) => {} // event for another task (shouldn't happen here)
+                Ok(Ok(_)) => {}  // event for another task (shouldn't happen here)
                 Ok(Err(_)) => {} // lagged — not expected in this test
                 Err(_) => break, // timeout
             }
@@ -1390,7 +1379,7 @@ mod tests {
         impl ConversionExecutor for SlowReportingStub {
             fn execute(
                 &self,
-                task: ConversionTask,
+                _task: ConversionTask,
                 token: CancellationToken,
                 progress: ProgressReporter,
             ) -> Result<ConversionResult, AppError> {
@@ -1412,7 +1401,9 @@ mod tests {
         let scheduler = QueueScheduler::new(executor, Arc::clone(&task_manager), 1);
 
         let mut rx = scheduler.subscribe_progress();
-        let id = scheduler.submit(make_task("cancel-progress.png")).expect("submit");
+        let id = scheduler
+            .submit(make_task("cancel-progress.png"))
+            .expect("submit");
 
         // Wait for Running so we know the first progress event has fired.
         wait_for_status(
@@ -1462,9 +1453,7 @@ mod tests {
         // further notifications depending on timing. We don't assert on
         // them — the snapshot invariant above is the real check.
         let mut late_count = 0;
-        while let Ok(Ok(n)) =
-            tokio::time::timeout(Duration::from_millis(20), rx.recv()).await
-        {
+        while let Ok(Ok(n)) = tokio::time::timeout(Duration::from_millis(20), rx.recv()).await {
             if n.task_id == id {
                 late_count += 1;
             }
@@ -1544,7 +1533,9 @@ mod tests {
         let task_manager = Arc::new(TaskManager::new());
         let scheduler = QueueScheduler::new(executor, Arc::clone(&task_manager), 1);
 
-        let id = scheduler.submit(make_task("cancel-mid.png")).expect("submit");
+        let id = scheduler
+            .submit(make_task("cancel-mid.png"))
+            .expect("submit");
 
         wait_for_status(
             &task_manager,

@@ -75,7 +75,10 @@ pub fn render_pdf_to_images_with_output(
     cancel_token: &CancellationToken,
 ) -> Result<Vec<std::path::PathBuf>, AppError> {
     debug_assert!(
-        matches!(output_format, FileFormat::Png | FileFormat::Jpg | FileFormat::Jpeg),
+        matches!(
+            output_format,
+            FileFormat::Png | FileFormat::Jpg | FileFormat::Jpeg
+        ),
         "renderer only produces raster images"
     );
 
@@ -96,11 +99,7 @@ pub fn render_pdf_to_images_with_output(
         .scale_page_by_factor(scale)
         .set_clear_color(PdfColor::WHITE);
 
-    let dir = output_directory.unwrap_or_else(|| {
-        input
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-    });
+    let dir = output_directory.unwrap_or_else(|| input.parent().unwrap_or_else(|| Path::new(".")));
     if !dir.is_dir() {
         return Err(AppError::output_dir_not_writable(dir));
     }
@@ -163,7 +162,12 @@ fn encode_page_image(image: &DynamicImage, output_format: FileFormat) -> Result<
             let rgb = flatten_alpha_to_white(&image.to_rgba8());
             let mut encoder = JpegEncoder::new_with_quality(&mut buf, 90);
             encoder
-                .encode(rgb.as_raw(), rgb.width(), rgb.height(), ExtendedColorType::Rgb8)
+                .encode(
+                    rgb.as_raw(),
+                    rgb.width(),
+                    rgb.height(),
+                    ExtendedColorType::Rgb8,
+                )
                 .map_err(|e| AppError::pdf_render_failed(e.to_string()))?;
         }
         _ => return Err(AppError::pdf_render_failed("unsupported output format")),
@@ -179,7 +183,11 @@ fn flatten_alpha_to_white(rgba: &image::RgbaImage) -> image::RgbImage {
         let a = f32::from(px[3]) / 255.0;
         let inv = 1.0 - a;
         let channel = |c: u8| (f32::from(c) * a + 255.0 * inv).round() as u8;
-        rgb.put_pixel(x, y, image::Rgb([channel(px[0]), channel(px[1]), channel(px[2])]));
+        rgb.put_pixel(
+            x,
+            y,
+            image::Rgb([channel(px[0]), channel(px[1]), channel(px[2])]),
+        );
     }
     rgb
 }
@@ -255,7 +263,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out.len(), 2);
-        assert!(out.iter().all(|path| path.parent() == Some(output_dir.as_path())));
+        assert!(out
+            .iter()
+            .all(|path| path.parent() == Some(output_dir.as_path())));
         assert!(input_dir.join("report - 1.png").exists() == false);
         assert!(output_dir.join("report - 1.png").exists());
         assert!(output_dir.join("report - 2.png").exists());
@@ -269,13 +279,8 @@ mod tests {
         }
         let dir = tempdir().unwrap();
         let pdf = write_pdf(dir.path(), "report.pdf", 5);
-        let out = render_pdf_to_images(
-            &pdf,
-            FileFormat::Png,
-            PdfQuality::Standard,
-            Some("2,4"),
-        )
-        .unwrap();
+        let out =
+            render_pdf_to_images(&pdf, FileFormat::Png, PdfQuality::Standard, Some("2,4")).unwrap();
         assert_eq!(out.len(), 2);
         assert!(out[0]
             .file_name()
@@ -313,7 +318,8 @@ mod tests {
         }
         let dir = tempdir().unwrap();
         let pdf = write_pdf(dir.path(), "report.pdf", 1);
-        let first = render_pdf_to_images(&pdf, FileFormat::Png, PdfQuality::Standard, None).unwrap();
+        let first =
+            render_pdf_to_images(&pdf, FileFormat::Png, PdfQuality::Standard, None).unwrap();
         let second =
             render_pdf_to_images(&pdf, FileFormat::Png, PdfQuality::Standard, None).unwrap();
         assert_eq!(first.len(), 1);
@@ -349,8 +355,8 @@ mod tests {
         let dir = tempdir().unwrap();
         let bad = dir.path().join("fake.pdf");
         std::fs::write(&bad, b"%PDF-1.4 this is not a real pdf").unwrap();
-        let err = render_pdf_to_images(&bad, FileFormat::Png, PdfQuality::Standard, None)
-            .unwrap_err();
+        let err =
+            render_pdf_to_images(&bad, FileFormat::Png, PdfQuality::Standard, None).unwrap_err();
         assert!(err.code == "invalidPdf" || err.code == "pdfEncrypted");
     }
 
@@ -436,11 +442,7 @@ mod tests {
         let rendered_count = std::fs::read_dir(dir.path())
             .unwrap()
             .filter_map(|e| e.ok())
-            .filter(|e| {
-                e.file_name()
-                    .to_string_lossy()
-                    .starts_with("cancel - ")
-            })
+            .filter(|e| e.file_name().to_string_lossy().starts_with("cancel - "))
             .count();
         assert!(
             rendered_count < 5,

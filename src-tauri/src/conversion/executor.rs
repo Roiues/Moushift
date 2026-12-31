@@ -48,9 +48,9 @@ impl ConversionExecutor for ConverterManagerExecutor {
         if cancel_token.is_cancelled() {
             return Err(AppError::conversion_failed("cancelled before start"));
         }
-        let result =
-            self.inner
-                .convert_with_progress(&task, &progress, &cancel_token)?;
+        let result = self
+            .inner
+            .convert_with_progress(&task, &progress, &cancel_token)?;
         if cancel_token.is_cancelled() {
             return Err(AppError::conversion_failed("cancelled after completion"));
         }

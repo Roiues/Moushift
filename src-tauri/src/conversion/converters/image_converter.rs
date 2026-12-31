@@ -17,17 +17,38 @@ use std::time::Instant;
 const IMAGE_MATRIX: &[(&FileFormat, &[FileFormat])] = &[
     (
         &FileFormat::Png,
-        &[FileFormat::Jpg, FileFormat::Jpeg, FileFormat::Webp, FileFormat::Bmp],
+        &[
+            FileFormat::Jpg,
+            FileFormat::Jpeg,
+            FileFormat::Webp,
+            FileFormat::Bmp,
+        ],
     ),
-    (&FileFormat::Jpg, &[FileFormat::Png, FileFormat::Webp, FileFormat::Bmp]),
-    (&FileFormat::Jpeg, &[FileFormat::Png, FileFormat::Webp, FileFormat::Bmp]),
+    (
+        &FileFormat::Jpg,
+        &[FileFormat::Png, FileFormat::Webp, FileFormat::Bmp],
+    ),
+    (
+        &FileFormat::Jpeg,
+        &[FileFormat::Png, FileFormat::Webp, FileFormat::Bmp],
+    ),
     (
         &FileFormat::Webp,
-        &[FileFormat::Png, FileFormat::Jpg, FileFormat::Jpeg, FileFormat::Bmp],
+        &[
+            FileFormat::Png,
+            FileFormat::Jpg,
+            FileFormat::Jpeg,
+            FileFormat::Bmp,
+        ],
     ),
     (
         &FileFormat::Bmp,
-        &[FileFormat::Png, FileFormat::Jpg, FileFormat::Jpeg, FileFormat::Webp],
+        &[
+            FileFormat::Png,
+            FileFormat::Jpg,
+            FileFormat::Jpeg,
+            FileFormat::Webp,
+        ],
     ),
 ];
 
@@ -134,7 +155,12 @@ fn encode_image(image: &image::DynamicImage, output: &FileFormat) -> Result<Vec<
             let rgb = flatten_alpha_to_white(&image.to_rgba8());
             let mut encoder = JpegEncoder::new_with_quality(&mut buf, 90);
             encoder
-                .encode(rgb.as_raw(), rgb.width(), rgb.height(), ExtendedColorType::Rgb8)
+                .encode(
+                    rgb.as_raw(),
+                    rgb.width(),
+                    rgb.height(),
+                    ExtendedColorType::Rgb8,
+                )
                 .map_err(|e| AppError::conversion_failed(e.to_string()))?;
         }
         FileFormat::Png | FileFormat::Webp | FileFormat::Bmp => {
@@ -150,9 +176,7 @@ fn encode_image(image: &image::DynamicImage, output: &FileFormat) -> Result<Vec<
         }
         // The image converter is never asked to produce PDFs; that lives in the
         // PDF converter. Fail loudly if the manager ever misroutes one here.
-        FileFormat::Pdf => {
-            return Err(AppError::target_unsupported("image", FileFormat::Pdf))
-        }
+        FileFormat::Pdf => return Err(AppError::target_unsupported("image", FileFormat::Pdf)),
     }
     Ok(buf.into_inner())
 }
@@ -165,7 +189,11 @@ fn flatten_alpha_to_white(rgba: &image::RgbaImage) -> image::RgbImage {
         let a = f32::from(px[3]) / 255.0;
         let inv = 1.0 - a;
         let channel = |c: u8| (f32::from(c) * a + 255.0 * inv).round() as u8;
-        rgb.put_pixel(x, y, image::Rgb([channel(px[0]), channel(px[1]), channel(px[2])]));
+        rgb.put_pixel(
+            x,
+            y,
+            image::Rgb([channel(px[0]), channel(px[1]), channel(px[2])]),
+        );
     }
     rgb
 }
@@ -200,10 +228,7 @@ mod tests {
     fn convert_fixture(input: &Path, output_format: FileFormat) -> ConversionResult {
         let task = ConversionTask::new(
             input.to_string_lossy().to_string(),
-            FileFormat::from_ext(
-                &input.extension().unwrap_or_default().to_string_lossy(),
-            )
-            .unwrap(),
+            FileFormat::from_ext(&input.extension().unwrap_or_default().to_string_lossy()).unwrap(),
             output_format,
         );
         ImageConverter::new().convert(&task).expect("conversion ok")
@@ -220,7 +245,10 @@ mod tests {
         let decoded = ImageReader::open(out).unwrap().decode().unwrap();
         assert_eq!(decoded.to_rgb8().dimensions(), (4, 4));
         // Original must be untouched.
-        assert_eq!(std::fs::metadata(&input).unwrap().len(), std::fs::metadata(&input).unwrap().len());
+        assert_eq!(
+            std::fs::metadata(&input).unwrap().len(),
+            std::fs::metadata(&input).unwrap().len()
+        );
     }
 
     #[test]
@@ -229,7 +257,10 @@ mod tests {
         let input = write_fixture(dir.path(), "a.jpg", ImageFormat::Jpeg);
         let res = convert_fixture(&input, FileFormat::Png);
         assert!(res.output_path.ends_with("a.png"));
-        let decoded = ImageReader::open(&res.output_path).unwrap().decode().unwrap();
+        let decoded = ImageReader::open(&res.output_path)
+            .unwrap()
+            .decode()
+            .unwrap();
         assert_eq!(decoded.dimensions(), (4, 4));
     }
 
@@ -239,7 +270,10 @@ mod tests {
         let input = write_fixture(dir.path(), "a.webp", ImageFormat::WebP);
         let res = convert_fixture(&input, FileFormat::Png);
         assert!(res.output_path.ends_with("a.png"));
-        let decoded = ImageReader::open(&res.output_path).unwrap().decode().unwrap();
+        let decoded = ImageReader::open(&res.output_path)
+            .unwrap()
+            .decode()
+            .unwrap();
         assert_eq!(decoded.dimensions(), (4, 4));
     }
 
@@ -249,7 +283,10 @@ mod tests {
         let input = write_fixture(dir.path(), "a.bmp", ImageFormat::Bmp);
         let res = convert_fixture(&input, FileFormat::Png);
         assert!(res.output_path.ends_with("a.png"));
-        let decoded = ImageReader::open(&res.output_path).unwrap().decode().unwrap();
+        let decoded = ImageReader::open(&res.output_path)
+            .unwrap()
+            .decode()
+            .unwrap();
         assert_eq!(decoded.dimensions(), (4, 4));
     }
 
@@ -258,10 +295,17 @@ mod tests {
         let dir = tempdir().unwrap();
         let input = write_fixture(dir.path(), "t.png", ImageFormat::Png);
         let res = convert_fixture(&input, FileFormat::Jpg);
-        let decoded = ImageReader::open(&res.output_path).unwrap().decode().unwrap().to_rgb8();
+        let decoded = ImageReader::open(&res.output_path)
+            .unwrap()
+            .decode()
+            .unwrap()
+            .to_rgb8();
         // Corner (0,0) is fully transparent in the fixture -> must become white.
         let px = decoded.get_pixel(0, 0);
-        assert!(px[0] > 240 && px[1] > 240 && px[2] > 240, "expected white corner, got {px:?}");
+        assert!(
+            px[0] > 240 && px[1] > 240 && px[2] > 240,
+            "expected white corner, got {px:?}"
+        );
     }
 
     #[test]

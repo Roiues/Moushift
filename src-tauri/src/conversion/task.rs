@@ -86,11 +86,7 @@ pub struct ConversionTask {
 }
 
 impl ConversionTask {
-    pub fn new(
-        input_path: String,
-        input_format: FileFormat,
-        output_format: FileFormat,
-    ) -> Self {
+    pub fn new(input_path: String, input_format: FileFormat, output_format: FileFormat) -> Self {
         Self::with_options(input_path, input_format, output_format, None, None)
     }
 
@@ -246,11 +242,8 @@ mod tests {
 
     #[test]
     fn new_task_has_correct_fields() {
-        let task = ConversionTask::new(
-            "C:/test/photo.png".into(),
-            FileFormat::Png,
-            FileFormat::Jpg,
-        );
+        let task =
+            ConversionTask::new("C:/test/photo.png".into(), FileFormat::Png, FileFormat::Jpg);
         assert_eq!(task.id.len(), 36);
         assert_eq!(task.input_name, "photo.png");
         assert_eq!(task.input_format, FileFormat::Png);
@@ -265,11 +258,8 @@ mod tests {
 
     #[test]
     fn status_transitions_work() {
-        let mut task = ConversionTask::new(
-            "C:/test/photo.png".into(),
-            FileFormat::Png,
-            FileFormat::Jpg,
-        );
+        let mut task =
+            ConversionTask::new("C:/test/photo.png".into(), FileFormat::Png, FileFormat::Jpg);
         assert_eq!(task.status, TaskStatus::Pending);
 
         task.set_status(TaskStatus::Running);
@@ -283,11 +273,8 @@ mod tests {
 
     #[test]
     fn status_cancelled_and_queued_work() {
-        let mut task = ConversionTask::new(
-            "C:/test/photo.png".into(),
-            FileFormat::Png,
-            FileFormat::Jpg,
-        );
+        let mut task =
+            ConversionTask::new("C:/test/photo.png".into(), FileFormat::Png, FileFormat::Jpg);
         task.set_status(TaskStatus::Queued);
         assert_eq!(task.status, TaskStatus::Queued);
         task.set_status(TaskStatus::Cancelled);
@@ -297,11 +284,8 @@ mod tests {
 
     #[test]
     fn progress_clamping_works() {
-        let mut task = ConversionTask::new(
-            "C:/test/photo.png".into(),
-            FileFormat::Png,
-            FileFormat::Jpg,
-        );
+        let mut task =
+            ConversionTask::new("C:/test/photo.png".into(), FileFormat::Png, FileFormat::Jpg);
         task.set_progress(1.5);
         assert_eq!(task.progress, 1.0);
         task.set_progress(-0.1);
@@ -310,11 +294,8 @@ mod tests {
 
     #[test]
     fn output_count_handles_single_and_multi_file_cases() {
-        let mut task = ConversionTask::new(
-            "C:/test/photo.png".into(),
-            FileFormat::Png,
-            FileFormat::Jpg,
-        );
+        let mut task =
+            ConversionTask::new("C:/test/photo.png".into(), FileFormat::Png, FileFormat::Jpg);
         assert_eq!(task.output_count(), 0);
 
         task.output_path = Some("out.jpg".into());
@@ -326,11 +307,8 @@ mod tests {
 
     #[test]
     fn serialization_roundtrip_works() {
-        let mut task = ConversionTask::new(
-            "C:/test/photo.png".into(),
-            FileFormat::Png,
-            FileFormat::Jpg,
-        );
+        let mut task =
+            ConversionTask::new("C:/test/photo.png".into(), FileFormat::Png, FileFormat::Jpg);
         task.set_status(TaskStatus::Running);
         task.set_progress(0.75);
         task.set_error("Test error".to_string());
@@ -348,19 +326,28 @@ mod tests {
 
     #[test]
     fn v0_2_status_maps_to_v0_3() {
-        assert_eq!(TaskStatus::from_v0_2(&TaskStatus::Pending), TaskStatus::Pending);
-        assert_eq!(TaskStatus::from_v0_2(&TaskStatus::Converting), TaskStatus::Running);
-        assert_eq!(TaskStatus::from_v0_2(&TaskStatus::Success), TaskStatus::Success);
-        assert_eq!(TaskStatus::from_v0_2(&TaskStatus::Failed), TaskStatus::Failed);
+        assert_eq!(
+            TaskStatus::from_v0_2(&TaskStatus::Pending),
+            TaskStatus::Pending
+        );
+        assert_eq!(
+            TaskStatus::from_v0_2(&TaskStatus::Converting),
+            TaskStatus::Running
+        );
+        assert_eq!(
+            TaskStatus::from_v0_2(&TaskStatus::Success),
+            TaskStatus::Success
+        );
+        assert_eq!(
+            TaskStatus::from_v0_2(&TaskStatus::Failed),
+            TaskStatus::Failed
+        );
     }
 
     #[test]
     fn cancel_with_marks_cancelled_and_records_reason() {
-        let mut task = ConversionTask::new(
-            "C:/test/photo.png".into(),
-            FileFormat::Png,
-            FileFormat::Jpg,
-        );
+        let mut task =
+            ConversionTask::new("C:/test/photo.png".into(), FileFormat::Png, FileFormat::Jpg);
         task.set_status(TaskStatus::Running);
         task.cancel_with("user requested".to_string());
         assert_eq!(task.status, TaskStatus::Cancelled);
@@ -371,11 +358,8 @@ mod tests {
     #[test]
     fn complete_with_rejects_mismatched_task_id() {
         use super::super::result::ConversionResult;
-        let mut task = ConversionTask::new(
-            "C:/test/photo.png".into(),
-            FileFormat::Png,
-            FileFormat::Jpg,
-        );
+        let mut task =
+            ConversionTask::new("C:/test/photo.png".into(), FileFormat::Png, FileFormat::Jpg);
         let wrong = ConversionResult {
             task_id: "different-id".to_string(),
             input_path: task.input_path.clone(),
@@ -395,11 +379,8 @@ mod tests {
     #[test]
     fn complete_with_clears_previous_error() {
         use super::super::result::ConversionResult;
-        let mut task = ConversionTask::new(
-            "C:/test/photo.png".into(),
-            FileFormat::Png,
-            FileFormat::Jpg,
-        );
+        let mut task =
+            ConversionTask::new("C:/test/photo.png".into(), FileFormat::Png, FileFormat::Jpg);
         task.set_error("first attempt failed".to_string());
         assert_eq!(task.status, TaskStatus::Failed);
         assert!(task.error.is_some());

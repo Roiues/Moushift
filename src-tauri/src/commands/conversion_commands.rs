@@ -30,10 +30,7 @@ pub async fn convert_file(
     app: tauri::AppHandle,
     request: ConvertRequest,
 ) -> Result<ConversionResult, AppError> {
-    let manager = app
-        .state::<Arc<ConverterManager>>()
-        .inner()
-        .clone();
+    let manager = app.state::<Arc<ConverterManager>>().inner().clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let input_path = request.input_path.clone();

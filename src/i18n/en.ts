@@ -167,6 +167,8 @@ const en = {
   "settings.save": "Save settings",
   "settings.saving": "Saving...",
   "settings.restartRequired": "Takes effect after restarting the app.",
+  "settings.about": "About Moushift",
+  "settings.version": "Version",
 
   // Drop zone
   "drop.cta": "Drop files here",

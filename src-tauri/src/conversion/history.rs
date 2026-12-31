@@ -24,8 +24,7 @@ impl TaskHistoryStore {
     }
 
     pub fn in_memory() -> Result<Self, AppError> {
-        let connection = Connection::open_in_memory()
-            .map_err(|e| AppError::io(e.to_string()))?;
+        let connection = Connection::open_in_memory().map_err(|e| AppError::io(e.to_string()))?;
         let store = Self {
             connection: Arc::new(Mutex::new(connection)),
         };
@@ -279,11 +278,9 @@ impl TaskHistoryStore {
             .lock()
             .map_err(|_| AppError::internal("task history database mutex poisoned"))?;
         let count: i64 = connection
-            .query_row(
-                "SELECT COUNT(*) FROM conversion_task_history",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT COUNT(*) FROM conversion_task_history", [], |row| {
+                row.get(0)
+            })
             .map_err(|e| AppError::io(e.to_string()))?;
         Ok(count.max(0) as u64)
     }
@@ -333,12 +330,9 @@ fn row_to_task(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConversionTask> {
     let finished_at: Option<i64> = row.get(8)?;
     let duration_ms: Option<i64> = row.get(9)?;
     let output_size_bytes: Option<i64> = row.get(10)?;
-    let output_paths: Vec<String> = serde_json::from_str(&output_paths_json)
-        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(
-            3,
-            rusqlite::types::Type::Text,
-            Box::new(e),
-        ))?;
+    let output_paths: Vec<String> = serde_json::from_str(&output_paths_json).map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(3, rusqlite::types::Type::Text, Box::new(e))
+    })?;
 
     let input_name = PathBuf::from(&input_path)
         .file_name()
@@ -366,7 +360,11 @@ fn row_to_task(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConversionTask> {
         output_path,
         output_paths,
         status,
-        progress: if status == TaskStatus::Success { 1.0 } else { 0.0 },
+        progress: if status == TaskStatus::Success {
+            1.0
+        } else {
+            0.0
+        },
         error,
         created_at: created_at.max(0) as u64,
         started_at: started_at.map(|v| v.max(0) as u64),
@@ -469,10 +467,7 @@ mod tests {
     #[test]
     fn schema_version_is_initialized() {
         let store = TaskHistoryStore::in_memory().unwrap();
-        let connection = store
-            .connection
-            .lock()
-            .unwrap();
+        let connection = store.connection.lock().unwrap();
         let version: i64 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();

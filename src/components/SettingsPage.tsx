@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import { useI18n } from "../i18n";
 import {
   chooseOutputDirectory,
@@ -14,6 +15,21 @@ export function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [appVersion, setAppVersion] = useState(__APP_VERSION__);
+
+  useEffect(() => {
+    let active = true;
+    getVersion()
+      .then((version) => {
+        if (active) setAppVersion(version);
+      })
+      .catch(() => {
+        // Keep the build-time package version when the Tauri runtime is unavailable.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     getSettings()
@@ -198,6 +214,14 @@ export function SettingsPage() {
               {t("settings.historyCleared")}
             </p>
           )}
+        </div>
+      </section>
+
+      <section className="space-y-2 rounded-2xl border border-line bg-surface p-4">
+        <h3 className="text-sm font-medium text-ink-soft">{t("settings.about")}</h3>
+        <div className="flex items-center justify-between text-sm">
+          <span>{t("settings.version")}</span>
+          <span className="font-mono text-ink-soft">v{appVersion}</span>
         </div>
       </section>
 
