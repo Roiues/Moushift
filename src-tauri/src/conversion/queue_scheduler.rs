@@ -328,10 +328,16 @@ impl QueueScheduler {
             // executor was running. If the task vanished from the manager
             // (external cleanup), there's nothing left to persist — just
             // clean up and exit.
+            // Hold the controls lock across the terminal state transition and
+            // control removal. cancel() takes the same lock before firing the
+            // token, so either cancellation wins and the wrapper records it,
+            // or completion wins and cancel() observes "already finished".
+            let mut table = controls.lock().expect("controls mutex poisoned");
             let Some(mut finished) = task_manager.get_task(&task_id) else {
                 log::warn!("task {task_id}: missing from manager at completion");
+                table.remove(&task_id_for_cleanup);
+                drop(table);
                 drop(permit);
-                Self::remove_control(&controls, &task_id_for_cleanup);
                 return;
             };
             match result {
@@ -364,8 +370,10 @@ impl QueueScheduler {
             if let Err(err) = task_manager.update_task(finished) {
                 log::error!("task {task_id}: failed to persist final state: {err}");
             }
+            let removed = table.remove(&task_id_for_cleanup);
+            drop(table);
+            drop(removed);
             drop(permit);
-            Self::remove_control(&controls, &task_id_for_cleanup);
         });
 
         // Fill in the JoinHandle on the control entry we registered before
@@ -428,7 +436,7 @@ impl QueueScheduler {
             SignalRunning,
         }
 
-        let (token, action) = {
+        let action = {
             let mut table = self.controls.lock().expect("controls mutex poisoned");
             let phase = match table.get(task_id) {
                 Some(control) => ExecutionPhase::from_u8(control.phase.load(Ordering::SeqCst)),
@@ -463,32 +471,26 @@ impl QueueScheduler {
                     // Remove the entry: the wrapper is about to be aborted
                     // and will not run its own remove_control.
                     let control = table.remove(task_id).expect("entry exists");
-                    let token = control.cancel_token.clone();
-                    (
-                        token,
-                        Action::Abort {
-                            handle: control.join_handle,
-                        },
-                    )
+                    control.cancel_token.cancel();
+                    Action::Abort {
+                        handle: control.join_handle,
+                    }
                 }
                 ExecutionPhase::Running => {
                     // Keep the entry in the table; the wrapper will remove
                     // it on exit. We only need the token.
-                    let token = table
+                    table
                         .get(task_id)
                         .expect("entry exists")
                         .cancel_token
-                        .clone();
-                    (token, Action::SignalRunning)
+                        .cancel();
+                    Action::SignalRunning
                 }
             }
         };
-        // Lock is released here.
-
-        // Fire the token for ALL paths — it's the authoritative signal for
-        // Running, and a redundant safety net for Queued/Acquired (in case
-        // abort() loses the race against the wrapper advancing its phase).
-        token.cancel();
+        // Lock is released here. The token is cancelled while the controls
+        // lock is held so completion and cancellation have a single
+        // linearization point.
 
         match action {
             Action::Abort { handle } => {
@@ -627,10 +629,20 @@ mod tests {
         let task_manager = Arc::new(TaskManager::new());
         let scheduler = QueueScheduler::new(executor, Arc::clone(&task_manager), 2);
 
+        // Occupy every execution slot so the submitted task is deterministically
+        // observable in Queued before the wrapper can transition to Running.
+        let queued_permits = scheduler
+            .semaphore
+            .clone()
+            .acquire_many_owned(2)
+            .await
+            .expect("test holds all queue slots");
+
         let id = scheduler.submit(make_task("ok.png")).expect("submit");
 
         let initial = task_manager.get_task(&id).expect("task registered");
         assert_eq!(initial.status, TaskStatus::Queued);
+        drop(queued_permits);
 
         let finished = wait_for_status(
             &task_manager,
