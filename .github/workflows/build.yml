@@ -92,7 +92,7 @@ jobs:
         run: npm run tauri -- build --target x86_64-pc-windows-msvc --ci
 
       - name: PDFium runtime smoke test (bundled DLL)
-        run: python .github/scripts/pdfium_smoke.py "src-tauri/target/x86_64-pc-windows-msvc/release/resources/pdfium.dll"
+        run: python .github/scripts/pdfium_smoke.py "src-tauri/target/x86_64-pc-windows-msvc/release/pdfium.dll"
 
       - name: Verify Windows executable metadata
         shell: pwsh
@@ -135,10 +135,14 @@ jobs:
           test "${msi_count}" -eq 1 || { echo "::error::expected exactly 1 MSI, found ${msi_count}"; exit 1; }
           test "${nsis_count}" -eq 1 || { echo "::error::expected exactly 1 NSIS installer, found ${nsis_count}"; exit 1; }
 
-          # The bundled resources must contain the Windows runtime + license,
-          # and must never leak the macOS dylib.
-          test -f "${release_dir}/resources/pdfium.dll" || { echo "::error::missing bundled resources/pdfium.dll"; exit 1; }
-          test -f "${release_dir}/resources/pdfium-LICENSE.txt" || { echo "::error::missing bundled resources/pdfium-LICENSE.txt"; exit 1; }
+          # build.rs places the runtime next to the executable for dev/test
+          # runs; the installers package the source resource configured in
+          # tauri.windows.conf.json. Both copies must exist and match, and
+          # the Windows build must never leak the macOS dylib.
+          test -f "${release_dir}/pdfium.dll" || { echo "::error::missing runtime ${release_dir}/pdfium.dll"; exit 1; }
+          test -f "src-tauri/resources/pdfium.dll" || { echo "::error::missing bundled resources/pdfium.dll"; exit 1; }
+          test -f "src-tauri/resources/pdfium-LICENSE.txt" || { echo "::error::missing bundled resources/pdfium-LICENSE.txt"; exit 1; }
+          cmp "src-tauri/resources/pdfium.dll" "${release_dir}/pdfium.dll"
           leaked="$(find "${release_dir}" -name 'libpdfium.dylib' -print -quit)"
           test -z "${leaked}" || { echo "::error::macOS dylib leaked into Windows build: ${leaked}"; exit 1; }
 
