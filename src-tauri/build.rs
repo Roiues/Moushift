@@ -14,11 +14,18 @@ fn main() {
         let source = manifest_dir.join("resources").join(resource_relpath);
         if source.is_file() {
             let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-            // OUT_DIR = <target>/<profile>/build/<pkg-hash>/out -> <target>/<profile>
+            // Cargo's build-script OUT_DIR layout has changed across releases
+            // (for example `<target>/<profile>/build/<pkg>/<hash>/out`), so
+            // locate the profile directory by name instead of assuming depth.
+            let profile = env::var("PROFILE").expect("Cargo should set PROFILE for build scripts");
             let profile_dir = out_dir
                 .ancestors()
-                .nth(3)
-                .expect("OUT_DIR should sit inside the target/profile directory");
+                .find(|path| {
+                    path.file_name().and_then(|name| name.to_str()) == Some(profile.as_str())
+                })
+                .unwrap_or_else(|| {
+                    panic!("OUT_DIR should sit inside the Cargo profile directory `{profile}`")
+                });
             let dest = profile_dir.join(pdfium_platform_library_name(&target_os));
             if !dest.exists()
                 || std::fs::metadata(&dest).unwrap().len() != source.metadata().unwrap().len()
